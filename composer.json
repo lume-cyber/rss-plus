@@ -60,6 +60,11 @@
         "sort-packages": true,
         "platform": {
             "php": "8.5.0"
+        },
+        "policy": {
+            "cooldown": {
+                "period": "12 hours"
+            }
         }
     },
     "minimum-stability": "stable",

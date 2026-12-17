@@ -14,7 +14,7 @@ RUN composer install --no-dev
 # Main app container #
 ######################
 
-FROM docker.io/library/alpine:3.24
+FROM docker.io/library/alpine:3.25
 
 # Copy our app files
 # Targeted to ensure we're only copying over what's needed
