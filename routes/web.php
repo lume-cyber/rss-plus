@@ -18,6 +18,10 @@ Route::middleware([
         \App\Http\Controllers\FeedManagementController::class, 'index',
     ])->name('rssplus.feeds.index');
 
+    Route::post('/feeds/refresh', [
+        \App\Http\Controllers\FeedManagementController::class, 'refresh',
+    ])->name('rssplus.feeds.refresh');
+
     Route::post('/feeds', [
         \App\Http\Controllers\FeedManagementController::class, 'save',
     ]);

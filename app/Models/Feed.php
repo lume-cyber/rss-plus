@@ -21,6 +21,14 @@ class Feed extends Model
 
     protected $hidden = ['id', 'created_at', 'updated_at', 'last_accessed_at'];
 
+    public static function forSubscription(string $url): self
+    {
+        return self::unguarded(fn () => self::query()->firstOrCreate(
+            ['url' => $url],
+            ['last_fetched_at' => 0, 'last_accessed_at' => 0],
+        ));
+    }
+
     public function posts(): HasMany
     {
         return $this->hasMany(Post::class);

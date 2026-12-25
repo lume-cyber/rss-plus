@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -22,10 +22,93 @@ const form = useForm({
 
 const removal = useForm({ url: '' });
 
+const feeds = ref(props.feeds);
+const sending = reactive(new Set());
+const errors = reactive(new Map());
+const statusError = ref('');
+let timer;
+let poll;
+
+function schedulePoll(delay = 4000) {
+    clearTimeout(timer);
+    if (feeds.value.some(feed => feed.refresh_state)) {
+        timer = setTimeout(checkStatus, delay);
+    }
+}
+
+async function checkStatus() {
+    if (document.hidden) return schedulePoll();
+    poll?.abort();
+    poll = new AbortController();
+    const { signal } = poll;
+
+    try {
+        const response = await fetch(endpoint, {
+            headers: { Accept: 'application/json' },
+            cache: 'no-store',
+            signal,
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (signal.aborted) return;
+        feeds.value = data.feeds;
+        statusError.value = '';
+        schedulePoll();
+    } catch {
+        if (signal.aborted) return;
+        statusError.value = 'Refresh status unavailable. Showing the last known status.';
+        schedulePoll(30000);
+    }
+}
+
+watch(() => props.feeds, updated => {
+    poll?.abort();
+    feeds.value = updated;
+    statusError.value = '';
+    schedulePoll();
+}, { immediate: true });
+
+onUnmounted(() => {
+    clearTimeout(timer);
+    poll?.abort();
+});
+
+async function refreshFeed(url) {
+    if (sending.has(url)) return;
+    sending.add(url);
+    errors.delete(url);
+    try {
+        const token = document.cookie.split('; ').find(cookie => cookie.startsWith('XSRF-TOKEN='));
+        const response = await fetch(endpoint + '/refresh', {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-XSRF-TOKEN': decodeURIComponent(token?.slice('XSRF-TOKEN='.length) ?? ''),
+            },
+            body: JSON.stringify({ url }),
+        });
+        if (response.status === 429) {
+            errors.set(url, 'Too many requests. Wait a moment before trying again.');
+            return;
+        }
+        if (!response.ok && response.status !== 409) throw new Error();
+        const { state } = await response.json();
+        poll?.abort();
+        feeds.value = feeds.value.map(feed => feed.url === url ? { ...feed, refresh_state: state } : feed);
+        if (state) schedulePoll();
+        else await checkStatus();
+    } catch {
+        errors.set(url, 'Could not confirm the refresh. Reload the page to check its status.');
+    } finally {
+        sending.delete(url);
+    }
+}
+
 const filteredFeeds = computed(() => {
     const query = search.value.toLowerCase().trim();
 
-    return props.feeds.filter(feed =>
+    return feeds.value.filter(feed =>
         [feed.name, feed.url, ...feed.tags]
             .join(' ')
             .toLowerCase()
@@ -136,6 +219,7 @@ function lastFetched(timestamp) {
                     <h2 class="text-xl font-semibold">Subscriptions</h2>
                     <input v-model="search" type="search" aria-label="Search feeds" placeholder="Search feeds…" class="sm:max-w-60">
                 </div>
+                <p v-if="statusError" role="alert" class="danger mb-3">{{ statusError }}</p>
                 <p v-for="(error, key) in removal.errors" :key="key" role="alert" class="danger mb-3">{{ error }}</p>
                 <p v-if="filteredFeeds.length === 0" role="status" class="muted py-6">No matching feeds.</p>
 
@@ -154,6 +238,12 @@ function lastFetched(timestamp) {
                                 {{ tag }}
                             </span>
                         </div>
+                        <p role="status" class="font-semibold text-blue-800 empty:hidden dark:text-blue-300">
+                            <template v-if="sending.has(feed.url)">Requesting refresh…</template>
+                            <template v-else-if="feed.refresh_state === 'queued'">Queued</template>
+                            <template v-else-if="feed.refresh_state === 'processing'">Processing…</template>
+                        </p>
+                        <p v-if="errors.has(feed.url)" role="alert" class="danger">{{ errors.get(feed.url) }}</p>
                         <p v-if="feed.last_fetch_status === 'success'" class="font-semibold text-emerald-800 dark:text-emerald-300">
                             Latest fetch succeeded
                         </p>
@@ -168,7 +258,12 @@ function lastFetched(timestamp) {
                             </template>
                         </div>
                     </div>
-                    <div role="group" :aria-label="feed.name" class="grid grid-cols-2 gap-2 sm:flex">
+                    <div role="group" :aria-label="feed.name" class="grid grid-cols-2 gap-2">
+                        <button @click="refreshFeed(feed.url)"
+                                :disabled="!!feed.refresh_state || sending.has(feed.url) || form.processing || removal.processing"
+                                class="col-span-full border-blue-700 bg-blue-700 text-white enabled:hover:bg-blue-800 disabled:border-gray-600 disabled:bg-gray-600">
+                            {{ feed.last_fetch_status === 'failed' ? 'Retry' : 'Refresh' }}
+                        </button>
                         <button @click="editFeed(feed)" :disabled="form.processing || removal.processing" class="secondary">Edit</button>
                         <button @click="removeFeed(feed)" :disabled="form.processing || removal.processing" class="secondary danger">Remove</button>
                     </div>
