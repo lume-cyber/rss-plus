@@ -3,83 +3,30 @@
 namespace App\Rss;
 
 use App\Models\Post;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Http;
+use App\Rss\Http\PublicHttpClient;
 use Illuminate\Support\Facades\Storage;
 
 class PostThumbnailFetcher
 {
-    /**
-     * Private and reserved IP ranges that should not be fetched.
-     */
-    protected const array BLOCKED_IP_PATTERNS = [
-        '0.',          // "This" network
-        '10.',         // Private
-        '127.',        // Loopback
-        '169.254.',    // Link-local
-        '172.16.',     // Private (172.16.0.0 - 172.31.255.255)
-        '172.17.',
-        '172.18.',
-        '172.19.',
-        '172.20.',
-        '172.21.',
-        '172.22.',
-        '172.23.',
-        '172.24.',
-        '172.25.',
-        '172.26.',
-        '172.27.',
-        '172.28.',
-        '172.29.',
-        '172.30.',
-        '172.31.',
-        '192.168.',    // Private
-        '192.0.0.',    // IETF protocol assignments
-        '192.0.2.',    // TEST-NET-1
-        '198.18.',     // Benchmark testing
-        '198.19.',
-        '198.51.100.', // TEST-NET-2
-        '203.0.113.',  // TEST-NET-3
-        '224.',        // Multicast
-        '240.',        // Reserved
-        '::1',         // IPv6 loopback
-        'fc00:',       // IPv6 unique local
-        'fd00:',       // IPv6 unique local
-        'fe80:',       // IPv6 link-local
-        '::ffff:0.',   // IPv4-mapped IPv6 "this"
-        '::ffff:10.',  // IPv4-mapped private
-        '::ffff:127.', // IPv4-mapped loopback
-        '::ffff:172.16.',
-        '::ffff:172.17.',
-        '::ffff:172.18.',
-        '::ffff:172.19.',
-        '::ffff:172.20.',
-        '::ffff:172.21.',
-        '::ffff:172.22.',
-        '::ffff:172.23.',
-        '::ffff:172.24.',
-        '::ffff:172.25.',
-        '::ffff:172.26.',
-        '::ffff:172.27.',
-        '::ffff:172.28.',
-        '::ffff:172.29.',
-        '::ffff:172.30.',
-        '::ffff:172.31.',
-        '::ffff:192.168.',
-    ];
+    private const int MAX_BYTES = 1_000_000;
+
+    public function __construct(private PublicHttpClient $client)
+    {
+    }
 
     public function fetchAndStoreForPost(Post $post): bool
     {
-        $imageUrl = $this->getThumbLinkFromUrl($post->url);
-        if (!$imageUrl) {
+        try {
+            $imageUrl = $this->getThumbLinkFromUrl($post->url);
+            if ($imageUrl === '') {
+                return false;
+            }
+
+            $imageInfo = $this->downloadImageFromUrl($imageUrl);
+        } catch (FeedFetchException) {
+            // Optional metadata must never change the feed's refresh outcome.
             return false;
         }
-
-        if (!$this->isSafeUrl($imageUrl)) {
-            return false;
-        }
-
-        $imageInfo = $this->downloadImageFromUrl($imageUrl);
         if (!$imageInfo) {
             return false;
         }
@@ -96,79 +43,47 @@ class PostThumbnailFetcher
         return true;
     }
 
-    /**
-     * Check if a URL is safe to fetch (not pointing to internal/private IPs).
-     */
-    protected function isSafeUrl(string $url): bool
+    /** @return null|array{extension: string, data: string} */
+    private function downloadImageFromUrl(string $url): ?array
     {
-        $host = parse_url($url, PHP_URL_HOST);
-        if (!$host) {
-            return false;
-        }
-
-        // Resolve hostname to IP
-        $ip = gethostbyname($host);
-        if ($ip === $host) {
-            // DNS resolution failed; could be a literal IP or unresolvable
-            // Treat literal IPs directly, hostnames as unsafe if unresolvable
-            if (filter_var($host, FILTER_VALIDATE_IP) === false) {
-                return false;
-            }
-        }
-
-        $lowerIp = strtolower($ip);
-        foreach (self::BLOCKED_IP_PATTERNS as $pattern) {
-            if (str_starts_with($lowerIp, strtolower($pattern))) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * @return null|array{extension: string, data: string}
-     * @throws ConnectionException
-     */
-    protected function downloadImageFromUrl(string $url): ?array
-    {
-        if (!$this->isSafeUrl($url)) {
+        $response = $this->client->get($url, self::MAX_BYTES);
+        if (!$response->successful()) {
             return null;
         }
 
-        $imageResponse = Http::timeout(10)->withUserAgent('rss/4.5.6')->get($url);
-        if (!$imageResponse->successful()) {
+        $data = $response->body();
+        $info = @getimagesizefromstring($data);
+        if (!$info || !$info[0] || !$info[1] || $info[0] > 8192 || $info[1] > 8192
+            || $info[0] * $info[1] > 16_000_000) {
             return null;
         }
 
-        $imageData = $imageResponse->body();
-        // > 1MB
-        if (strlen($imageData) > 1000000) {
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($data);
+        if ($mime !== $info['mime']) {
             return null;
         }
 
-        $tempFile = tmpfile();
-        fwrite($tempFile, $imageData);
-        $mimeSplit = explode('/', mime_content_type($tempFile) ?: '');
-        fclose($tempFile);
-        if (count($mimeSplit) < 2 || $mimeSplit[0] !== 'image') {
-            return null;
-        }
+        $extension = match ($mime) {
+            'image/png' => str_ends_with($data, "\0\0\0\0IEND\xaeB\x60\x82") ? 'png' : null,
+            'image/jpeg' => str_ends_with($data, "\xff\xd9") ? 'jpg' : null,
+            'image/gif' => str_ends_with($data, ';') ? 'gif' : null,
+            'image/webp' => unpack('V', substr($data, 4, 4))[1] === strlen($data) - 8 ? 'webp' : null,
+            default => null,
+        };
 
-        $extension = $mimeSplit[1];
-        return ['data' => $imageData, 'extension' => $extension];
+        return $extension ? ['data' => $data, 'extension' => $extension] : null;
     }
 
     protected function getThumbLinkFromUrl(string $url): string
     {
-        $pageResponse = Http::timeout(10)->withUserAgent('rss/4.5.6')->get($url);
+        $pageResponse = $this->client->get($url, self::MAX_BYTES);
         if (!$pageResponse->successful()) {
             return '';
         }
 
-        $postHead = substr($pageResponse->body(), 0, 1000000);
+        $postHead = $pageResponse->body();
         $metaMatches = [];
-        $metaPattern = '/<meta [^<>]*property=["\']og:image["\'].*?>/';
+        $metaPattern = '/<meta [^<>]*property=["\']og:image["\'][^<>]*>/i';
         if (!preg_match($metaPattern, $postHead, $metaMatches)) {
             return '';
         }

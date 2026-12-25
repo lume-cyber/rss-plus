@@ -26,6 +26,11 @@ normal retention. Retries start at 15 minutes and double up to 24 hours.
 A successful fetch clears the failure count. Scheduled checks run every
 five minutes, so the actual retry may occur after the displayed time.
 
+Only public HTTP and HTTPS destinations are supported. Private-network
+subscriptions, unsafe redirects and XML document types are blocked.
+Review the [outbound request policy and compatibility notes](docs/FETCHING.md)
+before upgrading.
+
 Feed downloads default to 8 MiB each. For larger subscriptions, set
 RSSPLUS_FEED_MAX_BYTES in .env.rssplus to a positive byte count. Raising
 this limit increases memory use during XML parsing. Daily pruning now

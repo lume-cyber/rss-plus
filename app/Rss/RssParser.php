@@ -31,6 +31,13 @@ class RssParser
      */
     public function parseRssDataToPosts(string $rssData): array
     {
+        // Reject declarations before libxml sees them, including NUL-padded encodings.
+        if (str_contains($rssData, "\0") || preg_match('/<!\s*(?:DOCTYPE|ENTITY)\b/i', $rssData)
+            || str_starts_with($rssData, "\x4c\x6f\xa7\x94")
+            || (preg_match('/<\?xml\s+[^?]*\bencoding\s*=\s*["\']([^"\']+)/i', $rssData, $encoding)
+                && !in_array(strtolower($encoding[1]), ['utf-8', 'utf8', 'us-ascii', 'iso-8859-1', 'windows-1252'], true))) {
+            throw new UnexpectedValueException('Unsafe XML declaration or encoding.');
+        }
         $rssData = trim($rssData);
 
         $previousErrorMode = libxml_use_internal_errors(true);
@@ -39,7 +46,7 @@ class RssParser
             $rssXml = simplexml_load_string(
                 $rssData,
                 SimpleXMLElement::class,
-                LIBXML_NONET
+                LIBXML_NONET | (defined('LIBXML_NO_XXE') ? LIBXML_NO_XXE : 0)
             );
         } finally {
             libxml_clear_errors();

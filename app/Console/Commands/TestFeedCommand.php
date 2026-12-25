@@ -11,7 +11,7 @@ class TestFeedCommand extends Command
 {
     protected $signature = 'rss:test-feed {url}';
 
-    protected $description = 'Validate a feed and preview its articles';
+    protected $description = 'Validate a feed and report the number of usable articles';
 
     public function handle(FeedPostFetcher $postFetcher): int
     {
@@ -32,10 +32,6 @@ class TestFeedCommand extends Command
         $count = count($posts);
 
         $this->info("Valid feed. Found {$count} usable articles.");
-
-        foreach ($posts as $post) {
-            $this->line("[{$post->url}] {$post->title}");
-        }
 
         return Command::SUCCESS;
     }

@@ -20,6 +20,12 @@ final class RssParserValidationTest extends TestCase
     public static function invalidFeeds(): array
     {
         return [
+            'doctype' => ['<!DOCTYPE rss><rss><channel/></rss>'],
+            'internal entity' => ['<!DOCTYPE rss [<!ENTITY a "test">]><rss><channel>&a;</channel></rss>'],
+            'external entity' => ['<!DOCTYPE rss [<!ENTITY a SYSTEM "file:///nonexistent">]><rss><channel>&a;</channel></rss>'],
+            'external DTD' => ['<!DOCTYPE rss SYSTEM "https://example.invalid/feed.dtd"><rss><channel/></rss>'],
+            'unsupported encoding' => ['<?xml version="1.0" encoding="UTF-7"?><rss><channel/></rss>'],
+            'wide XML' => [mb_convert_encoding('<!DOCTYPE rss><rss><channel/></rss>', 'UTF-16LE', 'UTF-8')],
             'empty response' => [''],
             'malformed XML' => ['<rss><channel>'],
             'HTML website' => ['<html><body>Website</body></html>'],
