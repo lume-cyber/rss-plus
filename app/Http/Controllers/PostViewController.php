@@ -47,14 +47,15 @@ class PostViewController extends Controller
 
     protected function renderPostsView(Request $request, ConfiguredFeedList $displayFeeds, ConfiguredFeedList $postFeeds, array $additionalData = [])
     {
-        $page = max(intval($request->get('page')), 1);
+        $page = max(intval($request->input('page')), 1);
         $query = $request->get('query', '');
         $subFilter = null;
 
         if ($query) {
-            $subFilter = function (Builder $where) use ($query) {
-                $where->where('title', 'like', '%' . $query . '%')
-                    ->orWhere('description', 'like', '%' . $query . '%');
+            $escapedQuery = str_replace(['%', '_', '\\'], ['\\%', '\\_', '\\\\'], $query);
+            $subFilter = function (Builder $where) use ($escapedQuery) {
+                $where->where('title', 'like', '%' . $escapedQuery . '%')
+                    ->orWhere('description', 'like', '%' . $escapedQuery . '%');
             };
         }
 
@@ -66,6 +67,7 @@ class PostViewController extends Controller
         );
 
         $coreData = [
+            "manageFeedsEnabled" => (bool) config("rssplus.admin.enabled"),
             'feeds' => $displayFeeds,
             'posts' => $posts,
             'page' => $page,

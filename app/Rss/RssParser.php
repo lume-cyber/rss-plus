@@ -4,6 +4,9 @@ namespace App\Rss;
 
 use App\Models\Post;
 use DateTime;
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
 use Exception;
 use SimpleXMLElement;
 
@@ -30,7 +33,12 @@ class RssParser
         $rssData = trim($rssData);
 
         $rssXml = new SimpleXMLElement($rssData);
-        $items = is_iterable($rssXml->channel->item ?? null) ? iterator_to_array($rssXml->channel->item, false) : [];
+        $items = [];
+        if (is_iterable($rssXml->channel->item ?? null)) {
+            $items = iterator_to_array($rssXml->channel->item, false);
+        } else if  (is_iterable($rssXml->item ?? null)) {
+            $items = iterator_to_array($rssXml->item, false);
+        }
 
         $isAtom = false;
         if (empty($items)) {
@@ -53,15 +61,16 @@ class RssParser
         return $posts;
     }
 
-    protected function getPostDataForRssItem(SimpleXMLElement $item): array
+    protected function getPostDataForRssItem(SimpleXMLElement $rssItem): array
     {
-        $date = DateTime::createFromFormat(DateTime::RSS, $item->pubDate ?? '');
+        $publishedDate = $this->getPublishedDateFromItem($rssItem);
+
         $item = [
-            'title' => mb_substr(strval($item->title ?? ''), 0, 250),
-            'description' => $this->formatDescription(strval($item->description) ?: ''),
-            'url' => strval($item->link ?? ''),
-            'guid' => strval($item->guid ?? ''),
-            'published_at' => $date ? $date->getTimestamp() : 0,
+            'title' => mb_substr(strval($rssItem->title ?? ''), 0, 250),
+            'description' => $this->formatDescription(strval($rssItem->description) ?: ''),
+            'url' => strval($rssItem->link ?? ''),
+            'guid' => strval($rssItem->guid ?? ''),
+            'published_at' =>  $publishedDate ? $publishedDate->getTimestamp() : 0,
         ];
 
         if (empty($item['guid'])) {
@@ -69,6 +78,35 @@ class RssParser
         }
 
         return $item;
+    }
+
+    protected function getPublishedDateFromItem(SimpleXMLElement $item): ?DateTimeImmutable
+    {
+        // Try to parse from standard RSS format
+        $date = DateTimeImmutable::createFromFormat(DateTimeInterface::RSS, $item->pubDate ?? '');
+        if ($date) {
+            return $date;
+        }
+
+        // Try to parse via the old RSS 1.0 Dublin Core format
+        $dcDate = strval($item->children('dc', true)->date ?? '');
+        if ($dcDate) {
+            if (!str_contains($dcDate, 'T')) {
+                $dcDate .= 'T00:00:00Z';
+            }
+            return DateTimeImmutable::createFromFormat(DateTime::ATOM, $dcDate) ?: null;
+        }
+
+        // Otherwise, if it still looks like some kind of date, try to parse whatever we have
+        $pubDate = strval($item->pubDate ?? '');
+        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $pubDate)) {
+            try {
+                return new DateTimeImmutable($item->pubDate ?? '', new DateTimeZone('UTC'));
+            } catch (Exception $exception) {
+            }
+        }
+
+        return null;
     }
 
     protected function formatDescription(string $description): string
@@ -85,7 +123,12 @@ class RssParser
 
     protected function getPostDataForAtomItem(SimpleXMLElement $item): array
     {
-        $date = new DateTime(strval($item->published ?? $item->updated ?? ''));
+        try {
+            $date = new DateTime(strval($item->published ?? $item->updated ?? ''));
+        } catch (Exception) {
+            $date = null;
+        }
+
         return [
             'title' => html_entity_decode(mb_substr(strval($item->title ?? ''), 0, 250)),
             'description' => $this->formatDescription(strval($item->summary) ?: strval($item->content) ?: ''),

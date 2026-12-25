@@ -21,3 +21,9 @@ yarn-error.log
 /.vscode
 .php-cs-fixer.cache
 /test-files
+
+/data/
+/.env.rssplus
+
+/.env.rssplus.*
+!/.env.rssplus.example

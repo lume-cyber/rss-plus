@@ -8,6 +8,14 @@
 /storage/framework/*
 /storage/logs/*
 /.github
+/.forgejo
+/.git
 /.idea
 /.*.cache
 /test-files
+
+/data
+/.env
+/.env.rssplus
+
+/.env.rssplus.*

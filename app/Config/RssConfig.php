@@ -28,7 +28,7 @@ class RssConfig
     {
         $this->feeds[$feed] = [
             'name' => $name,
-            'tags' => $tags,
+            'tags' => array_values($tags),
             'color' => $color,
             'hidden' => $hidden,
         ];
@@ -90,7 +90,8 @@ class RssConfig
         $lines = [];
 
         foreach ($this->feeds as $feed => $details) {
-            $line = "{$feed} {$details['name']}";
+            $name = str_replace(" ", "_", $details["name"]);
+            $line = "{$feed} {$name}";
             if ($details['color']) {
                 $line .= "[{$details['color']}]";
             }

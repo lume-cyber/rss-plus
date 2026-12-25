@@ -1,12 +1,13 @@
+# syntax=docker/dockerfile:1.19
 # NPM asset build
-FROM node:20
-COPY . /app
+FROM --platform=$BUILDPLATFORM docker.io/library/node:24
+COPY --exclude=docker/ . /app
 WORKDIR /app
 RUN npm ci && npm run build
 
 # Composer dependancies build
-FROM composer:2
-COPY . /app
+FROM --platform=$BUILDPLATFORM docker.io/library/composer:2
+COPY --exclude=docker/ . /app
 WORKDIR /app
 RUN composer install --no-dev
 
@@ -14,39 +15,48 @@ RUN composer install --no-dev
 # Main app container #
 ######################
 
-FROM ubuntu:22.04
+FROM docker.io/library/alpine:3.25
 
 # Copy our app files
-COPY . /app
+# Targeted to ensure we're only copying over what's needed
+COPY app /app/app
+COPY bootstrap /app/bootstrap
+COPY config /app/config
+COPY database/migrations /app/database/migrations
+COPY public /app/public
+COPY resources /app/resources
+COPY routes /app/routes
+COPY storage /app/storage
+COPY artisan /app/artisan
+COPY docker /app/docker
+COPY composer.json /app/composer.json
+COPY composer.lock /app/composer.lock
 WORKDIR /app
-
-# Install dependencies
-ARG DEBIAN_FRONTEND=noninteractive
-RUN set -xe && \
-    apt-get update -yqq && \
-    apt-get install software-properties-common curl supervisor nginx cron -yqq  && \
-    add-apt-repository ppa:ondrej/php && \
-    apt-get update -yqq && \
-    apt-get install  php8.3-cli php8.3-fpm php8.3-cgi php8.3-common php8.3-curl php8.3-mbstring \
-                     php8.3-xml php8.3-zip php8.3-gd php8.3-sqlite3 php8.3-bcmath -yqq
 
 # Copy requirements from other containers
 COPY --from=0 /app/public/build /app/public/build
 COPY --from=1 /app/vendor /app/vendor
 
-# Make required files changes using passed-though files
-# Then create directory for PHP-FPM socket
+# Install dependencies
+# Then make required files changes using passed-though files
+# Then create a user to run things as
 # Then setup crontab
 # Then run any app-side commands
-RUN cp docker/.env.container /app/.env && \
-    cp docker/nginx.conf /etc/nginx/sites-enabled/rss.conf && \
-    rm /etc/nginx/sites-enabled/default && \
-    mkdir /run/php && \
+RUN set -xe && \
+        apk add --no-cache supervisor caddy \
+                php85 php85-common php85-curl php85-dom php85-fileinfo php85-fpm \
+                php85-mbstring php85-openssl php85-pdo php85-pdo_sqlite  \
+                php85-session  php85-simplexml  php85-sqlite3 php85-tokenizer php85-xml && \
+    cp docker/.env.container /app/.env && \
     chmod +x /app/docker/run.sh && \
-    crontab -u www-data /app/docker/cron && \
-    php artisan key:generate && \
-    php artisan route:cache
+    adduser -S www -h /var/lib/www && \
+    crontab -u www /app/docker/cron && \
+    chown -R www /var/log/php85 && \
+    php85 artisan route:cache
 
 # Run our process wrapper script
 EXPOSE 80/tcp
-CMD /app/docker/run.sh
+ENV SERVER_PORT=80
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+  CMD wget -qO- http://localhost:80/ > /dev/null 2>&1 || exit 1
+CMD ["/app/docker/run.sh"]
