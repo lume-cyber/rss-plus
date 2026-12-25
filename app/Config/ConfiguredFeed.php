@@ -35,6 +35,10 @@ class ConfiguredFeed implements JsonSerializable
 
     public function isOutdated(): bool
     {
+        if ($this->feed->next_retry_at !== null) {
+            return (int) $this->feed->next_retry_at <= time();
+        }
+
         $configFrequency = intval(config('app.feed_update_frequency'));
         $expiry = time() - intval($configFrequency * 60);
         return $this->feed->last_fetched_at <= $expiry;
