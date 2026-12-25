@@ -9,6 +9,7 @@ use DateTimeInterface;
 use DateTimeZone;
 use Exception;
 use SimpleXMLElement;
+use UnexpectedValueException;
 
 class RssParser
 {
@@ -32,19 +33,37 @@ class RssParser
     {
         $rssData = trim($rssData);
 
-        $rssXml = new SimpleXMLElement($rssData);
-        $items = [];
-        if (is_iterable($rssXml->channel->item ?? null)) {
-            $items = iterator_to_array($rssXml->channel->item, false);
-        } else if  (is_iterable($rssXml->item ?? null)) {
-            $items = iterator_to_array($rssXml->item, false);
+        $previousErrorMode = libxml_use_internal_errors(true);
+
+        try {
+            $rssXml = simplexml_load_string(
+                $rssData,
+                SimpleXMLElement::class,
+                LIBXML_NONET
+            );
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previousErrorMode);
         }
 
-        $isAtom = false;
-        if (empty($items)) {
-            $items = is_iterable($rssXml->entry ?? null) ? iterator_to_array($rssXml->entry, false) : [];
-            $isAtom = true;
+        if ($rssXml === false) {
+            throw new UnexpectedValueException('Invalid feed XML.');
         }
+
+        $root = $rssXml->getName();
+        $isAtom = $root === 'feed';
+
+        if ($root === 'rss' && isset($rssXml->channel)) {
+            $entries = $rssXml->channel->item;
+        } elseif ($root === 'RDF' && isset($rssXml->channel)) {
+            $entries = $rssXml->item;
+        } elseif ($isAtom) {
+            $entries = $rssXml->entry;
+        } else {
+            throw new UnexpectedValueException('Unsupported feed format.');
+        }
+
+        $items = iterator_to_array($entries, false);
 
         $posts = [];
 
