@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.19
 # NPM asset build
 FROM --platform=$BUILDPLATFORM docker.io/library/node:24
 COPY --exclude=docker/ . /app
