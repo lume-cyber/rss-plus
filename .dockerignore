@@ -13,3 +13,7 @@
 /.idea
 /.*.cache
 /test-files
+
+/data
+/.env
+/.env.rssplus
