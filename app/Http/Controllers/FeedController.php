@@ -21,6 +21,10 @@ class FeedController extends Controller
             return response()->json(null, 404);
         }
 
-        return response()->json($feed);
+        return response()->json([
+            ...$feed->jsonSerialize(),
+            'last_fetch_status' => $feed->feed->last_fetch_status,
+            'next_retry_at' => $feed->feed->next_retry_at,
+        ]);
     }
 }

@@ -16,23 +16,17 @@ class PostPruner
     {
         $day = 86400;
         $oldestAcceptable = time() - ($retentionDays * $day);
-        $ids = [];
+        $deleted = 0;
 
         Post::query()
             ->where('published_at', '<', $oldestAcceptable)
             ->select(['id', 'thumbnail'])
-            ->chunk(250, function (Collection $posts) use (&$ids) {
-                array_push($ids, ...$posts->pluck('id')->all());
+            ->chunkById(250, function (Collection $posts) use (&$deleted) {
                 $this->deletePostsThumbnails($posts);
+                $deleted += Post::query()->whereKey($posts->modelKeys())->delete();
             });
 
-        foreach (array_chunk($ids, 250) as $idChunk) {
-            Post::query()
-                ->whereIn('id', $idChunk)
-                ->delete();
-        }
-
-        return count($ids);
+        return $deleted;
     }
 
     /**

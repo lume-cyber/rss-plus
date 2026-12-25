@@ -18,6 +18,25 @@ An independently maintained fork of [DanB/RSS](https://codeberg.org/danb/rss).
 - Unique per-installation encryption keys.
 - Automated ARM64 builds and tests.
 
+## v0.2.0 development notes (unreleased)
+
+The development branch records refresh failures and shows retry times in
+Manage feeds. Cached articles remain readable after failures, subject to
+normal retention. Retries start at 15 minutes and double up to 24 hours.
+A successful fetch clears the failure count. Scheduled checks run every
+five minutes, so the actual retry may occur after the displayed time.
+
+Feed downloads default to 8 MiB each. For larger subscriptions, set
+RSSPLUS_FEED_MAX_BYTES in .env.rssplus to a positive byte count. Raising
+this limit increases memory use during XML parsing. Daily pruning now
+processes expired posts in batches of 250.
+
+The upgrade adds feed health columns to SQLite. Back up the data directory
+before upgrading. The installation instructions below still target v0.1.0.
+
+GitHub Actions builds and tests ARM64 images on branch pushes and pull
+requests. Only release tags can publish an image.
+
 ## Requirements
 
 - 64-bit ARM Linux (aarch64).

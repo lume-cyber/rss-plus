@@ -56,6 +56,7 @@ return [
     |
     */
 
+    'feed_max_bytes' => (int) env('RSSPLUS_FEED_MAX_BYTES', 8388608),
     'feed_update_frequency' => env('APP_FEED_UPDATE_FREQUENCY', 60),
 
     /*

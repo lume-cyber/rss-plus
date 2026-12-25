@@ -14,7 +14,8 @@
         <div class="flex gap-1 text-gray-600 dark:text-gray-500 text-sm flex-wrap">
             <Tag v-for="tag in feed.tags" :tag="tag" class="inline-block">{{ tag }}</Tag>
         </div>
-        <div v-if="feed.reloading || pendingRefresh" class="flex gap-2 items-center text-gray-600 text-sm mt-1">
+        <p v-if="notice" role="status" class="mt-1 text-sm text-amber-700">{{ notice }}</p>
+        <div v-else-if="feed.reloading || pendingRefresh" class="flex gap-2 items-center text-gray-600 text-sm mt-1">
             <div :class="{'animate-spin': feed.reloading, 'text-green-600': pendingRefresh}">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41zm-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9z"/>
@@ -41,6 +42,8 @@ export default {
     data() {
         return {
             pendingRefresh: false,
+            notice: '',
+            controller: new AbortController(),
             reloadingPoll: null,
         }
     },
@@ -50,15 +53,33 @@ export default {
         },
         async pollFeedStatus() {
             const feedUrlEncoded = encodeURIComponent(this.feed.url);
-            const resp = await fetch(`feed?url=${feedUrlEncoded}`);
-            const data = await resp.json();
+            const { signal } = this.controller;
+            try {
+                const resp = await fetch('/feed?url=' + feedUrlEncoded, { signal });
+                if (!resp.ok) throw new Error('Feed status unavailable');
+                const data = await resp.json();
+                if (signal.aborted) return;
 
-            if (data?.outdated) {
-                this.reloadingPoll = setTimeout(this.pollFeedStatus.bind(this), 3000);
-            } else {
-                this.feed.reloading = false;
-                this.pendingRefresh = true;
+                if (data.outdated) {
+                    this.reloadingPoll = setTimeout(this.pollFeedStatus, 3000);
+                    return;
+                }
+
+                if (data.last_fetch_status === 'success') {
+                    this.pendingRefresh = true;
+                } else if (data.last_fetch_status === 'failed') {
+                    this.notice = 'Refresh failed.';
+                    if (data.next_retry_at) {
+                        this.notice += ' Retry eligible ' + new Date(data.next_retry_at * 1000).toLocaleString();
+                    }
+                } else {
+                    this.notice = 'Refresh status unavailable.';
+                }
+            } catch {
+                if (signal.aborted) return;
+                this.notice = 'Refresh status unavailable.';
             }
+            this.feed.reloading = false;
         }
     },
     mounted() {
@@ -67,6 +88,7 @@ export default {
         }
     },
     unmounted() {
+        this.controller.abort();
         if (this.reloadingPoll) {
             window.clearTimeout(this.reloadingPoll);
         }

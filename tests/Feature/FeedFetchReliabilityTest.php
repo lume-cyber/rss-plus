@@ -99,6 +99,24 @@ final class FeedFetchReliabilityTest extends TestCase
         $this->assertGreaterThan(time() - 10, $feed->last_fetched_at);
     }
 
+    public function test_download_limit_accepts_exact_size_and_rejects_one_extra_byte(): void
+    {
+        $xml = '<rss><channel/></rss>';
+        config(['app.feed_max_bytes' => strlen($xml)]);
+        $feed = Feed::factory()->create(['url' => 'https://example.com/rss']);
+        Http::fakeSequence()->push($xml)->push($xml . ' ');
+        $job = new RefreshFeedJob($feed);
+
+        $job->handle(app(FeedPostFetcher::class));
+        $this->assertSame('success', $feed->refresh()->last_fetch_status);
+        $lastSuccess = $feed->last_fetched_at;
+
+        $job->handle(app(FeedPostFetcher::class));
+        $this->assertSame('too_large', $feed->refresh()->last_fetch_error_type);
+        $this->assertSame($lastSuccess, $feed->last_fetched_at);
+        $this->assertNotNull($feed->next_retry_at);
+    }
+
     public function test_network_failure_is_recorded(): void
     {
         $feed = Feed::factory()->create([

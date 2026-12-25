@@ -31,7 +31,7 @@ class FeedManagementController extends Controller
             ->keyBy('url');
 
         $feeds = array_map(function ($url) use ($config, $records) {
-            $lastFetched = (int) ($records->get($url)?->last_fetched_at ?? 0);
+            $record = $records->get($url);
 
             return [
                 'url' => $url,
@@ -39,7 +39,11 @@ class FeedManagementController extends Controller
                 'tags' => $config->getTags($url),
                 'color' => $config->getColor($url),
                 'hidden' => $config->getHidden($url),
-                'last_fetched_at' => $lastFetched,
+                'last_fetched_at' => (int) ($record?->last_fetched_at ?? 0),
+                'last_fetch_status' => $record?->last_fetch_status,
+                'last_fetch_error' => $record?->last_fetch_error,
+                'consecutive_failures' => (int) ($record?->consecutive_failures ?? 0),
+                'next_retry_at' => $record?->next_retry_at,
             ];
         }, $urls);
 

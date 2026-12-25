@@ -189,6 +189,13 @@ function lastFetched(timestamp) {
                             Last successful fetch: {{ lastFetched(feed.last_fetched_at) }}
                             <span v-if="feed.hidden"> · Hidden</span>
                         </p>
+                        <p v-if="feed.last_fetch_status === 'failed'" class="mt-1 text-sm text-amber-700">
+                            {{ feed.last_fetch_error }} · Consecutive failures {{ feed.consecutive_failures }}
+                            <span v-if="feed.next_retry_at"> · Retry eligible {{ lastFetched(feed.next_retry_at) }}</span>
+                        </p>
+                        <p v-else-if="feed.last_fetch_status === 'success'" class="text-sm text-green-700">
+                            Latest fetch succeeded
+                        </p>
                     </div>
 
                     <div class="flex gap-2">
