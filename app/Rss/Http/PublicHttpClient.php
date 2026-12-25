@@ -42,7 +42,11 @@ final class PublicHttpClient
 
             try {
                 $base = new Uri($url);
-                $next = UriResolver::resolve($base, new Uri($locations[0]));
+                // Parse network-path references with an explicit scheme for bracketed IPv6 hosts.
+                $location = str_starts_with($locations[0], '//')
+                    ? $base->getScheme() . ':' . $locations[0]
+                    : $locations[0];
+                $next = UriResolver::resolve($base, new Uri($location));
             } catch (\InvalidArgumentException) {
                 throw new FeedFetchException('blocked', 'Invalid redirect destination.');
             }
