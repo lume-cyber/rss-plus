@@ -24,3 +24,6 @@ yarn-error.log
 
 /data/
 /.env.rssplus
+
+/.env.rssplus.*
+!/.env.rssplus.example
