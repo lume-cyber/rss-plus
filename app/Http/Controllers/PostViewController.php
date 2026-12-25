@@ -67,6 +67,7 @@ class PostViewController extends Controller
         );
 
         $coreData = [
+            "manageFeedsEnabled" => (bool) config("rssplus.admin.enabled"),
             'feeds' => $displayFeeds,
             'posts' => $posts,
             'page' => $page,

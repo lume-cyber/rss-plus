@@ -21,6 +21,8 @@ final class RefreshFeedJobTest extends TestCase
             'last_fetched_at' => time() - 50000,
         ]);
         $job = new RefreshFeedJob($feed);
+        config(["app.load_post_thumbnails" => false]);
+        Http::preventStrayRequests();
         Http::fake([
             'example.com/*' => Http::response(<<<END
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>

@@ -15,15 +15,16 @@ final class PostThumbnailFetcherTest extends TestCase
     public function test_successful_fetch(): void
     {
         $imageData = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==');
+        Http::preventStrayRequests();
         Http::fake([
             'example.com/*' => Http::response(<<<END
 <html>
 <head>
-<meta property="og:image" content="https://exampleb.com/image.png">
+<meta property="og:image" content="https://1.1.1.1/image.png">
 </head>
 </html>
 END),
-            'exampleb.com/*' => Http::response($imageData),
+            '1.1.1.1/*' => Http::response($imageData),
         ]);
         $post = Post::factory()->create(['url' => 'http://example.com/cats']);
 
@@ -44,16 +45,17 @@ END),
     public function test_html_encoding_in_opengraph_url_is_decoded(): void
     {
         $imageData = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==');
+        Http::preventStrayRequests();
         Http::fake([
             'example.com/*' => Http::response(<<<END
 <html>
 <head>
-<meta property="og:image" content="https://exampleb.com/image.png?a=b&amp;c=d">
+<meta property="og:image" content="https://1.1.1.1/image.png?a=b&amp;c=d">
 </head>
 </html>
 END),
-            'https://exampleb.com/image.png?a=b&c=d' => Http::response($imageData),
-            'exampleb.com/*' => Http::response('', 404),
+            'https://1.1.1.1/image.png?a=b&c=d' => Http::response($imageData),
+            '1.1.1.1/*' => Http::response('', 404),
         ]);
         $post = Post::factory()->create(['url' => 'http://example.com/cats']);
 

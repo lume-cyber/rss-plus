@@ -12,7 +12,11 @@ class TrustProxies extends Middleware
      *
      * @var array<int, string>|string|null
      */
-    protected $proxies = '*';
+    protected function proxies(): array
+    {
+        $ips = explode(",", (string) config("rssplus.trusted_proxies", ""));
+        return array_values(array_filter(array_map("trim", $ips), fn ($ip) => filter_var($ip, FILTER_VALIDATE_IP) !== false));
+    }
 
     /**
      * The headers that should be used to detect proxies.

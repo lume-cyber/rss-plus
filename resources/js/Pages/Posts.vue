@@ -37,6 +37,7 @@
 
                 <div class="mb-8">
                     <h2 class="font-bold dark:text-gray-400">Feeds</h2>
+                    <a v-if="manageFeedsEnabled" href="manage/feeds" class="block text-blue-600 dark:text-blue-400 font-medium py-2">Manage feeds</a>
                     <template v-for="feed in feeds">
                         <Feed :feed="feed"/>
                         <hr class="last:hidden dark:border-gray-700">
@@ -89,6 +90,7 @@
     export default {
         components: {FormatSelector, Tag, Feed, Post},
         props: {
+            manageFeedsEnabled: Boolean,
             page: Number,
             feeds: Array,
             posts: Array,
