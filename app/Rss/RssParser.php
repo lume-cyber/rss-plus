@@ -65,11 +65,15 @@ class RssParser
 
     private function loadFeedXml(string $data): SimpleXMLElement
     {
-        if (str_contains($data, "\0") || str_starts_with($data, "\x4c\x6f\xa7\x94")) {
+        $data = trim($data, " \t\r\n");
+        // Some libxml versions report the BOM's encoding instead of the declared one.
+        if (str_starts_with($data, "\xef\xbb\xbf")) {
+            $data = substr($data, 3);
+        }
+        if (str_contains($data, "\0") || str_starts_with($data, "\x4c\x6f\xa7\x94")
+            || str_starts_with($data, "\xef\xbb\xbf")) {
             throw new UnexpectedValueException('Unsafe XML declaration or encoding.');
         }
-
-        $data = trim($data);
         if ($data === '') {
             throw new UnexpectedValueException('Invalid feed XML.');
         }

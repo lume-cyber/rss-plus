@@ -33,6 +33,9 @@ final class RssParserValidationTest extends TestCase
             'external entity' => ['<!DOCTYPE rss [<!ENTITY a SYSTEM "file:///nonexistent">]><rss><channel>&a;</channel></rss>'],
             'external DTD' => ['<!DOCTYPE rss SYSTEM "https://example.invalid/feed.dtd"><rss><channel/></rss>'],
             'unsupported encoding' => ['<?xml version="1.0" encoding="UTF-7"?><rss><channel/></rss>'],
+            'unsupported legacy encoding' => ['<?xml version="1.0" encoding="KOI8-R"?><rss><channel/></rss>'],
+            'repeated BOM' => ["\xef\xbb\xbf\xef\xbb\xbf<rss><channel/></rss>"],
+            'empty BOM' => ["\xef\xbb\xbf"],
             'unsupported encoding with BOM' => ["\xef\xbb\xbf" . '<?xml version="1.0" encoding="KOI8-R"?><rss><channel/></rss>'],
             'unsupported wide encoding without a DTD' => [mb_convert_encoding('<rss><channel/></rss>', 'UTF-16BE', 'UTF-8')],
             'wide XML' => [mb_convert_encoding('<!DOCTYPE rss><rss><channel/></rss>', 'UTF-16LE', 'UTF-8')],
@@ -99,6 +102,7 @@ final class RssParserValidationTest extends TestCase
     {
         return [
             'RSS' => ['<rss version="2.0"><channel/></rss>'],
+            'UTF-8 with BOM' => ["\xef\xbb\xbf" . '<?xml version="1.0" encoding="UTF-8"?><rss><channel/></rss>'],
             'comment in prolog' => ['<!-- <!DOCTYPE html> --><rss><channel/></rss>'],
             'Atom comment' => ['<feed xmlns="http://www.w3.org/2005/Atom"><!-- <!DOCTYPE html> --></feed>'],
             'Atom CDATA' => ['<feed xmlns="http://www.w3.org/2005/Atom"><title><![CDATA[<!DOCTYPE html>]]></title></feed>'],
