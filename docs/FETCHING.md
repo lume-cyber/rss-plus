@@ -32,7 +32,7 @@ downgrades are rejected. Up to three redirects are resolved relative to
 the current URL and validated again, including same-host redirects.
 
 The ARM64 image includes PHP cURL. Other installations require ext-curl
-with CURLOPT_CONNECT_TO, DNS A/AAAA lookup support, fileinfo and SimpleXML.
+with CURLOPT_CONNECT_TO, DNS A/AAAA lookup support, fileinfo, DOM and SimpleXML.
 Use a trusted system resolver. Public IP filtering cannot identify custom
 routes to internal resources on public addresses. Restrict worker egress
 at the network layer where needed.
@@ -49,6 +49,10 @@ at the network layer where needed.
 - RSS, RDF and Atom must not include DTD or entity declarations. The parser
   rejects NUL-padded encodings and accepts UTF-8, ASCII (US-ASCII),
   ISO-8859-1 and Windows-1252 declarations. Predefined XML escapes work.
+  PHP DOM checks the document type before handing the same tree to
+  SimpleXML. HTML doctype text inside CDATA or comments is allowed.
+  External resource loading is denied during parsing, including local
+  files. DTD loading, validation and entity substitution remain disabled.
 - Thumbnails require matching fileinfo and image-header results, bounded
   dimensions (8192 per side and 16 million pixels), and format-specific
   end or length checks. Only PNG, JPEG, GIF and WebP are stored. SVG and

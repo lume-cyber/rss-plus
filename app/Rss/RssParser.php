@@ -7,6 +7,7 @@ use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
+use DOMDocument;
 use Exception;
 use SimpleXMLElement;
 use UnexpectedValueException;
@@ -31,32 +32,7 @@ class RssParser
      */
     public function parseRssDataToPosts(string $rssData): array
     {
-        // Reject declarations before libxml sees them, including NUL-padded encodings.
-        if (str_contains($rssData, "\0") || preg_match('/<!\s*(?:DOCTYPE|ENTITY)\b/i', $rssData)
-            || str_starts_with($rssData, "\x4c\x6f\xa7\x94")
-            || (preg_match('/<\?xml\s+[^?]*\bencoding\s*=\s*["\']([^"\']+)/i', $rssData, $encoding)
-                && !in_array(strtolower($encoding[1]), ['utf-8', 'utf8', 'us-ascii', 'iso-8859-1', 'windows-1252'], true))) {
-            throw new UnexpectedValueException('Unsafe XML declaration or encoding.');
-        }
-        $rssData = trim($rssData);
-
-        $previousErrorMode = libxml_use_internal_errors(true);
-
-        try {
-            $rssXml = simplexml_load_string(
-                $rssData,
-                SimpleXMLElement::class,
-                LIBXML_NONET | (defined('LIBXML_NO_XXE') ? LIBXML_NO_XXE : 0)
-            );
-        } finally {
-            libxml_clear_errors();
-            libxml_use_internal_errors($previousErrorMode);
-        }
-
-        if ($rssXml === false) {
-            throw new UnexpectedValueException('Invalid feed XML.');
-        }
-
+        $rssXml = $this->loadFeedXml($rssData);
         $root = $rssXml->getName();
         $isAtom = $root === 'feed';
 
@@ -85,6 +61,52 @@ class RssParser
         }
 
         return $posts;
+    }
+
+    private function loadFeedXml(string $data): SimpleXMLElement
+    {
+        if (str_contains($data, "\0") || str_starts_with($data, "\x4c\x6f\xa7\x94")) {
+            throw new UnexpectedValueException('Unsafe XML declaration or encoding.');
+        }
+
+        $data = trim($data);
+        if ($data === '') {
+            throw new UnexpectedValueException('Invalid feed XML.');
+        }
+
+        $document = new DOMDocument();
+        $document->resolveExternals = false;
+        $document->substituteEntities = false;
+        $document->validateOnParse = false;
+        $options = LIBXML_NONET | (defined('LIBXML_NO_XXE') ? LIBXML_NO_XXE : 0);
+
+        // NONET alone does not cover local files. Scope the deny-all loader to this parse.
+        $previousLoader = libxml_get_external_entity_loader();
+        $previousErrorMode = libxml_use_internal_errors(true);
+        try {
+            libxml_set_external_entity_loader(static fn () => null);
+            if (!$document->loadXML($data, $options)) {
+                throw new UnexpectedValueException('Invalid feed XML.');
+            }
+
+            $encoding = strtolower($document->encoding ?? 'utf-8');
+            if ($document->doctype !== null
+                || !in_array($encoding, ['utf-8', 'utf8', 'us-ascii', 'iso-8859-1', 'windows-1252'], true)) {
+                throw new UnexpectedValueException('Unsafe XML declaration or encoding.');
+            }
+
+            // Share the checked tree with SimpleXML without serializing or parsing it again.
+            $xml = simplexml_import_dom($document);
+            if ($xml === false) {
+                throw new UnexpectedValueException('Invalid feed XML.');
+            }
+
+            return $xml;
+        } finally {
+            libxml_set_external_entity_loader($previousLoader);
+            libxml_clear_errors();
+            libxml_use_internal_errors($previousErrorMode);
+        }
     }
 
     protected function getPostDataForRssItem(SimpleXMLElement $rssItem): array
