@@ -24,6 +24,9 @@ class RefreshFeedJob implements ShouldQueue, ShouldBeUnique
     use Queueable;
     use SerializesModels;
 
+    // Recover if a process exits after locking but before the queue insert.
+    public int $uniqueFor = 7200;
+
     public function __construct(
         protected Feed $feed
     ) {

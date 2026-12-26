@@ -1,6 +1,6 @@
 services:
   rss-plus:
-    image: ${RSSPLUS_IMAGE:-ghcr.io/lume-cyber/rss-plus:0.1.0}
+    image: ${RSSPLUS_IMAGE:-ghcr.io/lume-cyber/rss-plus:0.2.0}
     restart: unless-stopped
     cpus: "${RSSPLUS_CPUS:-1.0}"
 

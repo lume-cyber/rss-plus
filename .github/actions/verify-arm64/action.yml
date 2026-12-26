@@ -41,5 +41,9 @@ runs:
         test "$(curl -s -o /dev/null -w '%{http_code}' \
           http://127.0.0.1:5280/manage/feeds)" = "404"
 
-        docker exec rss-plus-ci test -s \
+        docker exec --user www rss-plus-ci test -s \
           /app/storage/app/.rssplus-app-key
+
+    - name: Verify installation, HTTPS, upgrade, recovery and rollback
+      shell: bash
+      run: bash .github/actions/verify-arm64/lifecycle.sh

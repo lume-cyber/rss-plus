@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "$RUNNER_TEMP"
+work=$(mktemp -d "$RUNNER_TEMP/rssplus.XXXXXXXX")
+project="rssplus-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+export COMPOSE_PROJECT_NAME="$project" RSSPLUS_PORT=15280 RSSPLUS_IMAGE=rss-plus:ci
+base="http://127.0.0.1:$RSSPLUS_PORT"
+cp install.sh compose.yml .env.rssplus.example "$work/"
+mkdir "$work/legacy"
+# Pin the old tree. Never run an installer downloaded from a moving branch.
+legacy=7da6d5ba336f83595f6f6d9869e50af28407d47a
+git fetch --no-tags --depth=1 https://github.com/lume-cyber/rss-plus.git refs/tags/rssplus-v0.1.0
+test "$(git rev-parse FETCH_HEAD^{commit})" = "$legacy"
+git archive "$legacy" | tar -x -C "$work/legacy"
+docker buildx build --platform linux/arm64 --load -f "$work/legacy/docker/Dockerfile" \
+    -t rss-plus:legacy "$work/legacy"
+
+cd "$work"
+compose() { docker compose --env-file .env.rssplus "$@"; }
+app() { compose exec -T --user www rss-plus "$@"; }
+cleanup() {
+    docker rm -f "$project-proxy" >/dev/null 2>&1 || true
+    compose down >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+./install.sh </dev/null
+test "$(stat -c %a .env.rssplus)" = 600
+test "$(curl -s -o /dev/null -w '%{http_code}' "$base/manage/feeds")" = 404
+app php85 -r 'exit(extension_loaded("pcntl") && function_exists("ctype_digit") && defined("CURLOPT_CONNECT_TO") ? 0 : 1);'
+key_hash() { app sha256sum storage/app/.rssplus-app-key | cut -d ' ' -f1; }
+fresh=$(key_hash)
+test -n "$fresh"
+compose restart rss-plus
+curl -fsS --retry 30 --retry-all-errors --retry-delay 1 -o /dev/null "$base/up"
+test "$fresh" = "$(key_hash)"
+echo 'Fresh installation and restart passed'
+
+# Use a local TLS edge with a disposable self-signed certificate and exact bridge trust.
+gateway=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$(compose ps -q rss-plus)")
+test -n "$gateway"
+export RSSPLUS_ADMIN_ENABLED=true RSSPLUS_ADMIN_ALLOW_HTTP=false RSSPLUS_TRUSTED_PROXIES="$gateway"
+password=$(openssl rand -hex 20)
+RSSPLUS_ADMIN_PASSWORD_HASH=$(printf %s "$password" | docker run --rm -i --network none --user www \
+    --entrypoint php85 rss-plus:ci -r 'echo password_hash(stream_get_contents(STDIN), PASSWORD_DEFAULT);')
+export RSSPLUS_ADMIN_PASSWORD_HASH
+compose up -d --wait --wait-timeout 120
+mkdir tls
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' \
+    -keyout tls/key.pem -out tls/cert.pem 2>/dev/null
+chmod 644 tls/key.pem
+cat > tls/Caddyfile <<EOF
+{
+    admin off
+    auto_https disable_redirects
+}
+https://localhost:15443 {
+    bind 127.0.0.1
+    tls /tls/cert.pem /tls/key.pem
+    reverse_proxy $base
+}
+EOF
+docker run -d --name "$project-proxy" --user www --network host -e HOME=/var/lib/www \
+    -v "$work/tls:/tls:ro" --entrypoint /usr/sbin/caddy rss-plus:ci run --config /tls/Caddyfile
+secure() { curl --cacert tls/cert.pem --resolve localhost:15443:127.0.0.1 -sS "$@"; }
+admin=https://localhost:15443/manage/feeds
+secure --retry 20 --retry-all-errors --retry-delay 1 -f -o /dev/null https://localhost:15443/up
+test "$(curl -s -o /dev/null -w '%{http_code}' "$base/manage/feeds")" = 403
+code=$(secure -o /dev/null -w '%{http_code}' "$admin")
+echo "HTTPS authentication challenge $code"
+test "$code" = 401
+secure -u "admin:$password" -f "$admin" > page.html
+grep -q 'https://localhost:15443/build/' page.html
+secure -u "admin:$password" -f "$admin/opml" | grep -q '<opml'
+echo 'Verified TLS, proxy trust, HTTPS assets and protected administration'
+docker rm -f "$project-proxy"
+unset RSSPLUS_ADMIN_ENABLED RSSPLUS_ADMIN_ALLOW_HTTP RSSPLUS_TRUSTED_PROXIES RSSPLUS_ADMIN_PASSWORD_HASH
+compose down
+
+export RSSPLUS_DATA_DIR=./upgrade RSSPLUS_IMAGE=rss-plus:legacy
+compose up -d --wait --wait-timeout 150
+old=$(key_hash)
+test -n "$old" && test "$fresh" != "$old"
+# A documentation-only address must be rejected offline by the new worker.
+app php85 <<'PHP'
+<?php
+$db = new PDO('sqlite:storage/database/database.sqlite');
+$url = 'https://192.0.2.1/feed';
+file_put_contents('storage/feeds.txt', "-$url Test_Feed[#abc] #News\n");
+mkdir('storage/app/public/thumbs/1', 0755, true);
+file_put_contents('storage/app/public/thumbs/1/1.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
+$db->prepare('INSERT INTO feeds(url,last_fetched_at,last_accessed_at) VALUES(?,?,?)')->execute([$url,time(),time()]);
+$db->beginTransaction();
+$insert = $db->prepare('INSERT INTO posts(feed_id,title,description,url,guid,published_at,thumbnail) VALUES(1,?,?,?,?,?,?)');
+for ($id=1; $id<=300; ++$id) {
+    $insert->execute(["Story $id", 'Résumé & news', "$url/article/$id", "guid-$id", time(), $id===1?'thumbs/1/1.png':'']);
+}
+$db->commit();
+PHP
+snapshot() {
+    app php85 <<'PHP'
+<?php
+$db = new PDO('sqlite:storage/database/database.sqlite');
+if ($db->query('PRAGMA integrity_check')->fetchColumn() !== 'ok'
+    || $db->query('PRAGMA foreign_key_check')->fetch()
+    || (int)$db->query('SELECT count(*) FROM posts')->fetchColumn() !== 300) {
+    exit(1);
+}
+echo hash('sha256', serialize([
+    $db->query('SELECT id,url,last_fetched_at FROM feeds ORDER BY id')->fetchAll(),
+    $db->query('SELECT id,feed_id,title,description,url,guid,published_at,thumbnail FROM posts ORDER BY id')->fetchAll(),
+    file_get_contents('storage/feeds.txt'), file_get_contents('storage/app/public/thumbs/1/1.png'),
+]));
+PHP
+}
+before=$(snapshot)
+test -n "$before"
+compose stop
+docker run --rm --user www --network none --entrypoint tar -v "$work/upgrade:/data:ro" rss-plus:legacy \
+    -C /data -cf - . > backup.tar
+export RSSPLUS_IMAGE=rss-plus:ci
+compose up -d --wait --wait-timeout 150
+test "$old" = "$(key_hash)"
+test "$before" = "$(snapshot)"
+app php85 artisan migrate:status
+echo 'v0.1.0 upgrade preserved subscriptions, 300 posts, thumbnail, key and SQLite integrity'
+app php85 <<'PHP'
+<?php
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$feed = App\Models\Feed::sole();
+App\Jobs\RefreshFeedJob::dispatch($feed)->delay(15);
+App\Jobs\RefreshFeedJob::dispatch($feed)->delay(15);
+exit(Illuminate\Support\Facades\DB::table('jobs')->count() === 1 ? 0 : 1);
+PHP
+compose restart rss-plus
+recovered=0
+for attempt in {1..40}; do
+    if app php85 -r '$db=new PDO("sqlite:storage/database/database.sqlite");
+        exit($db->query("select last_fetch_error_type from feeds")->fetchColumn()==="blocked"
+        && !$db->query("select count(*) from jobs")->fetchColumn()
+        && !$db->query("select count(*) from failed_jobs")->fetchColumn() ? 0 : 1);'; then
+        recovered=1
+        break
+    fi
+    sleep 1
+done
+test "$recovered" = 1
+test "$before" = "$(snapshot)"
+test "$old" = "$(key_hash)"
+echo 'Single pending job recovered after restart and backoff preserved cached data'
+docker stats --no-stream --format 'Idle memory {{.MemUsage}}' "$(compose ps -q rss-plus)"
+compose down
+mkdir restored
+tar -xf backup.tar -C restored
+export RSSPLUS_IMAGE=rss-plus:legacy RSSPLUS_DATA_DIR=./restored
+compose up -d --wait --wait-timeout 150
+test "$old" = "$(key_hash)"
+test "$before" = "$(snapshot)"
+echo 'Cold backup restored on v0.1.0'
