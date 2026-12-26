@@ -101,7 +101,7 @@ END
         $this->assertCount(0, $posts);
     }
 
-    public function test_invalid_posts_are_not_returned(): void
+    public function test_invalid_links_and_titles_are_excluded_but_bad_dates_are_optional(): void
     {
         $parser = new RssParser();
 
@@ -136,7 +136,9 @@ END
 END
         );
 
-        $this->assertCount(0, $posts);
+        $this->assertCount(1, $posts);
+        $this->assertSame('Bad Date', $posts[0]->title);
+        $this->assertNull($posts[0]->published_at);
     }
 
     public function test_non_xml_content_returns_no_posts(): void

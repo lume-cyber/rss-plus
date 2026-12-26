@@ -7,7 +7,7 @@
         <div class="flex text-sm text-gray-600 dark:text-gray-400 items-center flex-wrap">
             <Link :href="`f/${encodeURIComponent(encodeURIComponent(post.feed.url))}`" :style="{color: post.feed.color}" class="font-bold text-xs block">{{ post.feed.name }}</Link>
             <div class="px-2">&bull;</div>
-            <div class="italic" :title="isoTime">About {{ relatedPublishedTime }} ago</div>
+            <div class="italic" :title="isoTime">{{ post.published_at_is_estimated ? 'First seen' : 'About' }} {{ relatedPublishedTime }} ago</div>
             <div class="px-2 hidden md:block">&bull;</div>
             <div class="flex gap-2 basis-full md:basis-auto">
                 <Tag v-for="tag in post.feed.tags" :tag="tag"/>

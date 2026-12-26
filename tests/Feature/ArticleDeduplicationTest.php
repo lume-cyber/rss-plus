@@ -7,7 +7,6 @@ use App\Jobs\RefreshFeedJob;
 use App\Models\Feed;
 use App\Models\Post;
 use App\Rss\FeedPostFetcher;
-use App\Rss\RssParser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -105,10 +104,9 @@ final class ArticleDeduplicationTest extends TestCase
     {
         $url = 'https://example.com/news';
         $this->refresh([[''], ['a', $url, ''], ['b', ''], ['c', $url, 'News', 0]]);
-        $this->assertSame($url, Post::sole()->guid);
-        $xml = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>News</title>'
-            . '<link href="https://example.com/news"/><id>example</id></entry></feed>';
-        $this->assertSame([], (new RssParser())->parseRssDataToPosts($xml));
+        $this->assertDatabaseCount('posts', 2);
+        $this->assertFalse(Post::where('guid', $url)->sole()->published_at_is_estimated);
+        $this->assertTrue(Post::where('guid', 'c')->sole()->published_at_is_estimated);
     }
 
     public function test_batch_boundary_does_not_allow_a_second_copy(): void

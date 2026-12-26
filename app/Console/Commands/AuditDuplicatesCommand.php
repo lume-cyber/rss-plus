@@ -20,6 +20,7 @@ final class AuditDuplicatesCommand extends Command
         }
 
         $rows = DB::table('posts')->select(['id', 'feed_id', 'published_at', 'title', 'url'])
+            ->where('published_at_is_estimated', false)
             ->when($feed !== null, fn ($query) => $query->where('feed_id', $feed))
             ->orderBy('feed_id')->orderBy('published_at')->orderBy('id')->cursor();
 

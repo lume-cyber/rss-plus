@@ -3,9 +3,7 @@
 namespace App\Rss;
 
 use App\Models\Post;
-use DateTime;
 use DateTimeImmutable;
-use DateTimeInterface;
 use DateTimeZone;
 use DOMDocument;
 use Exception;
@@ -52,6 +50,11 @@ class RssParser
 
         foreach ($items as $item) {
             $postData = $isAtom ? $this->getPostDataForAtomItem($item) : $this->getPostDataForRssItem($item);
+
+            // A missing publisher identifier must not change on each refresh or title edit.
+            if (trim($postData['guid']) === '') {
+                $postData['guid'] = $postData['url'];
+            }
 
             if (!$this->isValidPostData($postData)) {
                 continue;
@@ -115,46 +118,41 @@ class RssParser
 
     protected function getPostDataForRssItem(SimpleXMLElement $rssItem): array
     {
-        $publishedDate = $this->getPublishedDateFromItem($rssItem);
-
-        $item = [
+        return [
             'title' => mb_substr(strval($rssItem->title ?? ''), 0, 250),
             'description' => $this->formatDescription(strval($rssItem->description) ?: ''),
             'url' => strval($rssItem->link ?? ''),
             'guid' => strval($rssItem->guid ?? ''),
-            'published_at' =>  $publishedDate ? $publishedDate->getTimestamp() : 0,
+            'published_at' => $this->publisherTime(
+                (string) $rssItem->pubDate,
+                (string) ($rssItem->children('dc', true)->date ?? ''),
+            ),
         ];
-
-        if (empty($item['guid'])) {
-            $item['guid'] = $item['url'];
-        }
-
-        return $item;
     }
 
-    protected function getPublishedDateFromItem(SimpleXMLElement $item): ?DateTimeImmutable
+    private function publisherTime(string ...$values): ?int
     {
-        // Try to parse from standard RSS format
-        $date = DateTimeImmutable::createFromFormat(DateTimeInterface::RSS, $item->pubDate ?? '');
-        if ($date) {
-            return $date;
-        }
-
-        // Try to parse via the old RSS 1.0 Dublin Core format
-        $dcDate = strval($item->children('dc', true)->date ?? '');
-        if ($dcDate) {
-            if (!str_contains($dcDate, 'T')) {
-                $dcDate .= 'T00:00:00Z';
+        foreach ($values as $value) {
+            $value = trim($value);
+            if ($value === '') {
+                continue;
             }
-            return DateTimeImmutable::createFromFormat(DateTime::ATOM, $dcDate) ?: null;
-        }
 
-        // Otherwise, if it still looks like some kind of date, try to parse whatever we have
-        $pubDate = strval($item->pubDate ?? '');
-        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $pubDate)) {
+            // A weekday alone, relative expression or incomplete date can depend on "now".
+            $value = preg_replace('/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+/i', '', $value);
+            $parts = date_parse($value);
+            if ($parts['error_count'] || $parts['warning_count'] || isset($parts['relative'])
+                || !$parts['year'] || !$parts['month'] || !$parts['day']) {
+                continue;
+            }
+
             try {
-                return new DateTimeImmutable($item->pubDate ?? '', new DateTimeZone('UTC'));
-            } catch (Exception $exception) {
+                $timestamp = (new DateTimeImmutable($value, new DateTimeZone('UTC')))->getTimestamp();
+                if ($timestamp > 1000) {
+                    return $timestamp;
+                }
+            } catch (Exception) {
+                // Try the next publisher field before falling back to first seen.
             }
         }
 
@@ -175,36 +173,25 @@ class RssParser
 
     protected function getPostDataForAtomItem(SimpleXMLElement $item): array
     {
-        try {
-            $timestamp = trim(strval($item->published ?? $item->updated ?? ''));
-            $date = $timestamp === '' ? null : new DateTime($timestamp);
-        } catch (Exception) {
-            $date = null;
-        }
-
         return [
             'title' => html_entity_decode(mb_substr(strval($item->title ?? ''), 0, 250)),
             'description' => $this->formatDescription(strval($item->summary) ?: strval($item->content) ?: ''),
             'url' => $item->link ? strval($item->link->attributes()['href']) : '',
             'guid' => strval($item->id ?? ''),
-            'published_at' => $date ? $date->getTimestamp() : 0,
+            'published_at' => $this->publisherTime((string) $item->published, (string) $item->updated),
         ];
     }
 
     /**
-     * @param array{title: string, description: string, url: string, published_at: int} $item
+     * @param array{title: string, description: string, url: string, published_at: ?int, guid: string} $item
      */
     protected function isValidPostData(array $item): bool
     {
-        if (empty($item['title']) || empty($item['url']) || empty($item['guid'])) {
+        if (trim($item['title']) === '' || $item['url'] === '') {
             return false;
         }
 
         if (!str_starts_with($item['url'], 'https://') && !str_starts_with($item['url'], 'http://')) {
-            return false;
-        }
-
-        if ($item['published_at'] <= 1000) {
             return false;
         }
 

@@ -6,6 +6,7 @@ RSS+ looks up publisher GUIDs within a single subscription. A known GUID
 updates its existing article in place, including any revised link, title,
 publication time or nonempty summary. IDs and thumbnail paths stay intact.
 When a feed repeats a GUID, the last occurrence supplies the update.
+The last usable publisher date wins even if a later copy lacks a date.
 
 Known GUIDs are processed before new GUIDs. For a new GUID, RSS+ skips
 insertion only if all three values match another article in that subscription.
@@ -20,6 +21,28 @@ RSS+ keeps the existing record or the first matching new item, including
 its original link and GUID. A skipped copy cannot overwrite its metadata.
 Only newly inserted posts request thumbnails. The feed health count still
 reports the number of usable items parsed, including skipped copies.
+
+## Undated articles
+
+RSS+ accepts entries with a title and an HTTP or HTTPS link. It uses the
+RSS GUID or Atom entry ID within the subscription. If the identifier is
+missing or blank, the full unmodified link serves as the identifier.
+Editing a title or supplying a date later keeps the same row.
+
+RSS+ tries RSS pubDate then dc:date, or Atom published then updated.
+Dates without a time zone use UTC. Missing fields, relative expressions,
+invalid calendar dates and timestamps at or below 1000 Unix seconds
+do not supply a usable date.
+
+Each new row records first_seen_at once, in Unix seconds. Without a
+publisher date, published_at uses that value for ordering and retention.
+The reader labels it “First seen” and published_at_is_estimated is true.
+Neither the duplicate audit nor cross-GUID matching uses these estimates,
+even when another article has the exact same timestamp, title and link.
+
+A later valid publisher date updates published_at in place and clears
+the estimate flag. The original first_seen_at stays unchanged. Missing
+or malformed dates never replace an existing publisher timestamp.
 
 ## Tracking parameters
 
@@ -40,10 +63,15 @@ and a separate sponsor post linking to the same page both remain.
 
 ## Existing installations and audit
 
-The migration adds a non-unique SQLite index on (feed_id, published_at).
+The index migration adds a non-unique SQLite index on (feed_id, published_at).
 It requires space for the index and a one-time index build. It does not
 rewrite, merge or remove posts. Rolling it back drops only that index.
 The existing unique (feed_id, guid) index remains. Back up before upgrading.
+
+The timestamp migration adds two columns without rewriting article data.
+Existing rows keep their timestamps and use a null first_seen_at. Earlier
+versions did not record date provenance, so existing dates remain eligible
+for matching. Rolling back this migration loses the new provenance fields.
 
 Run from the application directory on the database you want to inspect.
 
@@ -66,10 +94,10 @@ times. There is no persistent comparison hash or background cleanup task.
 
 - No matching across subscriptions, historical cleanup or fuzzy matching.
   Normal retention still applies. A pruned item can be imported again.
-- A publisher reusing a GUID still updates that article. RSS without a GUID
-  retains its existing full-link fallback. Atom requires an ID. Items without
-  a usable link, title or date are skipped. An absent Atom date no longer
-  defaults to the time of refresh.
+- A publisher reusing a GUID still updates that article. Without identifiers,
+  entries sharing one exact link cannot be distinguished. A changed fallback
+  link or a newly introduced ID can create a separate undated article.
+  With different IDs, undated entries remain separate even if similar.
 - Metadata changes can distinguish two genuinely identical stories. Skipped
   GUIDs are not permanent aliases. A later distinct title, URL or timestamp
   on a previously skipped GUID can create a separate article.
