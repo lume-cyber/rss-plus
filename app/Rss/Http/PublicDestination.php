@@ -11,7 +11,7 @@ final class PublicDestination
     {
     }
 
-    public function address(#[\SensitiveParameter] string $url): string
+    public function validatedHost(#[\SensitiveParameter] string $url): string
     {
         if (strlen($url) > 8192 || str_contains($url, '\\')
             || preg_match('/[\x00-\x20\x7f]|%(?![a-f0-9]{2})/i', $url)
@@ -23,7 +23,9 @@ final class PublicDestination
 
         $host = strtolower(trim($parts[1], '[]'));
         if (filter_var($host, FILTER_VALIDATE_IP)) {
-            $addresses = [$host];
+            if (!$this->isPublic($host)) {
+                $this->block();
+            }
         } else {
             // Exclude short names and ambiguous numeric/octal/hex host spellings.
             if (!filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
@@ -31,8 +33,18 @@ final class PublicDestination
                 || preg_match('/\.(localhost|local|internal|home\.arpa|onion)$/D', $host)) {
                 $this->block();
             }
-            $addresses = $this->dns->addresses($host);
         }
+
+        return $host;
+    }
+
+    public function address(#[\SensitiveParameter] string $url): string
+    {
+        $host = $this->validatedHost($url);
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return $host;
+        }
+        $addresses = $this->dns->addresses($host);
 
         if (!$addresses) {
             throw new FeedFetchException('network', 'Feed hostname could not be resolved.');

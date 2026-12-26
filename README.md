@@ -20,6 +20,10 @@ An independently maintained fork of [DanB/RSS](https://codeberg.org/danb/rss).
 
 ## v0.2.0 development notes (unreleased)
 
+Use **Import OPML** in Manage feeds to preview and select subscriptions,
+or **Export OPML** to download your list. See [OPML limits, categories
+and RSS+ settings](docs/OPML.md).
+
 RSS+ now checks new GUIDs for duplicate articles within each subscription.
 Run `php artisan rss:audit-duplicates` to report existing candidates without
 changing them. See [matching rules and limitations](docs/DEDUPLICATION.md).

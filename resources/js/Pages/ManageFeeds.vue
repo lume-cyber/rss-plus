@@ -1,4 +1,5 @@
 <script setup>
+import OpmlTransfer from '../Parts/OpmlTransfer.vue';
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 
@@ -178,6 +179,8 @@ function lastFetched(timestamp) {
                 <span aria-hidden="true">←</span> Back to reader
             </a>
         </header>
+
+        <OpmlTransfer :endpoint="endpoint + '/opml'" @imported="checkStatus" />
 
         <div class="grid items-start gap-8 lg:grid-cols-[21rem_minmax(0,1fr)] lg:gap-10">
             <section class="rounded-xl border border-gray-200 bg-gray-50 p-4 sm:p-5 dark:border-gray-700 dark:bg-gray-800">
