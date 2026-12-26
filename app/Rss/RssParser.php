@@ -176,7 +176,8 @@ class RssParser
     protected function getPostDataForAtomItem(SimpleXMLElement $item): array
     {
         try {
-            $date = new DateTime(strval($item->published ?? $item->updated ?? ''));
+            $timestamp = trim(strval($item->published ?? $item->updated ?? ''));
+            $date = $timestamp === '' ? null : new DateTime($timestamp);
         } catch (Exception) {
             $date = null;
         }

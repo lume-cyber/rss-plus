@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Feed;
 use App\Rss\FeedFetchException;
 use App\Rss\FeedPostFetcher;
+use App\Rss\FeedPostStore;
 use Illuminate\Bus\Queueable;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -83,18 +84,9 @@ class RefreshFeedJob implements ShouldQueue, ShouldBeUnique
         $loadThumbs = config('app.load_post_thumbnails', false);
 
         DB::transaction(function () use ($freshPosts, $loadThumbs, $attemptedAt, $duration) {
-            foreach ($freshPosts as $post) {
-                $post = $this->feed->posts()->updateOrCreate(
-                    ['guid' => $post->guid],
-                    $post->getAttributes(),
-                );
-
-                if ($loadThumbs && $post->wasRecentlyCreated) {
-                    dispatch(new FetchPostThumbnailJob($post));
-                }
-            }
-
-            $this->feed->forceFill([
+            // Write first so SQLite serializes concurrent imports before their lookup.
+            // Health and posts become visible together at commit.
+            $health = [
                 'last_fetched_at' => time(),
                 'last_attempted_at' => $attemptedAt,
                 'last_fetch_status' => 'success',
@@ -105,7 +97,16 @@ class RefreshFeedJob implements ShouldQueue, ShouldBeUnique
                 'last_fetch_article_count' => count($freshPosts),
                 'consecutive_failures' => 0,
                 'next_retry_at' => null,
-            ])->save();
+            ];
+            Feed::query()->whereKey($this->feed->id)->update($health);
+
+            foreach (app(FeedPostStore::class)->store($this->feed, $freshPosts) as $post) {
+                if ($loadThumbs) {
+                    dispatch(new FetchPostThumbnailJob($post))->afterCommit();
+                }
+            }
+
+            $this->feed->forceFill($health)->syncOriginalAttributes(array_keys($health));
         });
     }
 

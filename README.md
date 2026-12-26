@@ -20,6 +20,10 @@ An independently maintained fork of [DanB/RSS](https://codeberg.org/danb/rss).
 
 ## v0.2.0 development notes (unreleased)
 
+RSS+ now checks new GUIDs for duplicate articles within each subscription.
+Run `php artisan rss:audit-duplicates` to report existing candidates without
+changing them. See [matching rules and limitations](docs/DEDUPLICATION.md).
+
 The development branch records refresh failures and shows retry times in
 Manage feeds. Cached articles remain readable after failures, subject to
 normal retention. Retries start at 15 minutes and double up to 24 hours.
@@ -123,7 +127,7 @@ thumbnails and installation encryption key.
 
 - Single administrator, no multi-user accounts.
 - Feed validation and error reporting need improvement.
-- Duplicate articles may appear.
+- Existing duplicates remain available. See the [article matching and audit policy](docs/DEDUPLICATION.md).
 - No OPML import or export yet.
 - ARM64 is the initial release architecture.
 
