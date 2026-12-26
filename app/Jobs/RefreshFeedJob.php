@@ -8,6 +8,7 @@ use App\Rss\FeedPostFetcher;
 use App\Rss\FeedPostStore;
 use Illuminate\Bus\Queueable;
 use Illuminate\Bus\UniqueLock;
+use Illuminate\Cache\Lock;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -42,13 +43,21 @@ class RefreshFeedJob implements ShouldQueue, ShouldBeUnique
         return [$this->executionLock()];
     }
 
+    private function isLocked(string $key): bool
+    {
+        // Both configured drivers (file and array) expose read-only lock inspection.
+        /** @var Lock $lock */
+        $lock = Cache::lock($key);
+        return $lock->isLocked();
+    }
+
     public function state(): ?string
     {
-        if (!Cache::lock(UniqueLock::getKey($this))->isLocked()) {
+        if (!$this->isLocked(UniqueLock::getKey($this))) {
             return null;
         }
 
-        return Cache::lock($this->executionLock()->getLockKey($this))->isLocked()
+        return $this->isLocked($this->executionLock()->getLockKey($this))
             ? 'processing'
             : 'queued';
     }

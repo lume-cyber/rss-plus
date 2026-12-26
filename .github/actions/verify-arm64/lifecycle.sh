@@ -29,6 +29,11 @@ test "$(curl -s -o /dev/null -w '%{http_code}' "$base/manage/feeds")" = 404
 app php85 -r 'exit(extension_loaded("pcntl") && function_exists("ctype_digit") && defined("CURLOPT_CONNECT_TO") ? 0 : 1);'
 key_hash() { app sha256sum storage/app/.rssplus-app-key | cut -d ' ' -f1; }
 app apk list --installed
+# Alpine 3.25's base initially shipped a BusyBox build below four security fixes.
+busybox=$(app apk list --installed busybox | cut -d' ' -f1)
+test -n "$busybox"
+comparison=$(app apk version -t "${busybox#busybox-}" 1.38.0-r13)
+[[ "$comparison" == '=' || "$comparison" == '>' ]]
 fresh=$(key_hash)
 test -n "$fresh"
 compose restart rss-plus

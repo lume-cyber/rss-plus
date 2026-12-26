@@ -27,6 +27,7 @@ final class FeedPostStore
 
         // Apply known GUID edits first, independent of the publisher's item order.
         foreach (array_chunk(array_keys($pending), self::BATCH) as $guids) {
+            /** @var Post $existing */
             foreach ($feed->posts()->whereIn('guid', $guids)->get() as $existing) {
                 $item = $pending[$existing->guid];
                 unset($pending[$existing->guid]);
@@ -65,9 +66,9 @@ final class FeedPostStore
                 $times[$item->published_at] = true;
             }
 
-            $candidates = $feed->posts()->whereIn('published_at', array_keys($times))
+            $candidates = $feed->posts()->getQuery()->toBase()->whereIn('published_at', array_keys($times))
                 ->where('published_at_is_estimated', false)
-                ->select(['url', 'title', 'published_at'])->toBase()->cursor();
+                ->select(['url', 'title', 'published_at'])->cursor();
             foreach ($candidates as $candidate) {
                 $key = ArticleIdentity::key($candidate->url, $candidate->title, $candidate->published_at);
                 if ($key !== null && isset($byKey[$key])) {

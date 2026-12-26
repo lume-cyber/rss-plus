@@ -43,7 +43,8 @@ COPY --from=1 /app/vendor /app/vendor
 # Then setup crontab
 # Then run any app-side commands
 RUN set -xe && \
-        apk add --no-cache supervisor caddy \
+    apk upgrade --no-cache && \
+    apk add --no-cache supervisor caddy \
                 php85 php85-common php85-ctype php85-pcntl php85-curl php85-dom php85-fileinfo php85-fpm \
                 php85-mbstring php85-openssl php85-pdo php85-pdo_sqlite  \
                 php85-session  php85-simplexml  php85-sqlite3 php85-tokenizer php85-xml && \

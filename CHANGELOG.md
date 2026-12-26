@@ -32,7 +32,8 @@
 - Thumbnail formats and dimensions are checked before storage. SVG is excluded.
 - Health probes use /up without refreshing subscriptions. Installation checks
   the effective bind address when HTTP administration is enabled.
-- Updated league/commonmark to 2.11.1.
+- Updated league/commonmark to 2.11.1. The runtime build updates Alpine
+  packages and CI checks the BusyBox security patch level.
 
 Before upgrading, read [the migration and rollback guide](docs/UPGRADE.md)
 and [security policy](SECURITY.md).
