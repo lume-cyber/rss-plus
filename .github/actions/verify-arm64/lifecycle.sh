@@ -28,6 +28,7 @@ test "$(stat -c %a .env.rssplus)" = 600
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/manage/feeds")" = 404
 app php85 -r 'exit(extension_loaded("pcntl") && function_exists("ctype_digit") && defined("CURLOPT_CONNECT_TO") ? 0 : 1);'
 key_hash() { app sha256sum storage/app/.rssplus-app-key | cut -d ' ' -f1; }
+app apk list --installed
 fresh=$(key_hash)
 test -n "$fresh"
 compose restart rss-plus
@@ -68,10 +69,17 @@ test "$(curl -s -o /dev/null -w '%{http_code}' "$base/manage/feeds")" = 403
 code=$(secure -o /dev/null -w '%{http_code}' "$admin")
 echo "HTTPS authentication challenge $code"
 test "$code" = 401
-secure -u "admin:$password" -f "$admin" > page.html
+secure -u "admin:$password" -c cookies -f "$admin" > page.html
 grep -q 'https://localhost:15443/build/' page.html
 secure -u "admin:$password" -f "$admin/opml" | grep -q '<opml'
-echo 'Verified TLS, proxy trust, HTTPS assets and protected administration'
+# Verify a real HTTPS session and CSRF token through both Caddy hops.
+xsrf=$(python3 -c 'from urllib.parse import unquote
+print(next(unquote(line.split()[-1]) for line in open("cookies") if "XSRF-TOKEN" in line))')
+printf '%s' '<opml version="2.0"><body><outline text="Test" xmlUrl="https://example.com/feed"/></body></opml>' > test.opml
+secure -u "admin:$password" -b cookies -H "X-XSRF-TOKEN: $xsrf" -H 'Accept: application/json' \
+    -F file=@test.opml -f "$admin/opml/preview" > preview.json
+python3 -c 'import json; assert json.load(open("preview.json"))["rows"][0]["status"]=="ready"'
+echo 'Verified TLS, proxy trust, HTTPS assets, CSRF preview and protected administration'
 docker rm -f "$project-proxy"
 unset RSSPLUS_ADMIN_ENABLED RSSPLUS_ADMIN_ALLOW_HTTP RSSPLUS_TRUSTED_PROXIES RSSPLUS_ADMIN_PASSWORD_HASH
 compose down
@@ -79,7 +87,8 @@ compose down
 export RSSPLUS_DATA_DIR=./upgrade RSSPLUS_IMAGE=rss-plus:legacy
 compose up -d --wait --wait-timeout 150
 old=$(key_hash)
-test -n "$old" && test "$fresh" != "$old"
+test -n "$old"
+test "$fresh" != "$old"
 # A documentation-only address must be rejected offline by the new worker.
 app php85 <<'PHP'
 <?php
