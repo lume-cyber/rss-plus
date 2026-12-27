@@ -1,0 +1,64 @@
+name: Administrator pilot verification
+on:
+  push:
+    branches: [feature/reading-experience-v0.3.0]
+    paths: ['tests/Benchmarks/pi4/admin/**', '.github/workflows/admin-pilot.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  root-host:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      RC: 6dc7807a43734482a3cbe62b63d0e1fde1373e0d
+      ADMIN: tests/Benchmarks/pi4/admin
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52188386192
+          name: rssplus-6dc7807-arm64-pilot
+          path: ${{ runner.temp }}/approved
+      - name: Validate published archives offline and build fresh CI fixture
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = aarch64
+          (cd "$RUNNER_TEMP/approved"
+           echo '53b17b06b0b032e2c2db899408fbdaaefeaab2b12b443e775ed639d225350d3d  SHA256SUMS' | sha256sum -c -
+           sha256sum -c SHA256SUMS)
+          git archive "$RC" > "$RUNNER_TEMP/source.tar"
+          echo "e5bc3785aa54e4cc8c422edd47093ef486ab27cd01c87221c26855476c7719fc  $RUNNER_TEMP/source.tar" | sha256sum -c -
+          docker build --platform linux/arm64 --label "org.opencontainers.image.revision=$RC" \
+            -t rssplus-admin-ci:6dc7807 -f docker/Dockerfile - < "$RUNNER_TEMP/source.tar"
+      - name: Test privileged host orchestration and unprivileged tasks
+        run: |
+          set -euo pipefail
+          id=$(docker image inspect -f '{{.Id}}' rssplus-admin-ci:6dc7807)
+          sudo -n /usr/bin/bash -eu -c '
+            umask 077
+            dir=$(mktemp -d /root/rssplus-pilot-6dc7807.XXXXXX)
+            install -m 600 "$1"/{admin.py,ci.py} "$2"/{pilot.tar,rssplus-6dc7807-arm64.tar.gz} "$dir/"
+            cd "$dir"
+            /usr/bin/python3 -I -S -B "$dir/admin.py" --verify-bundle
+            /usr/bin/python3 -I -S -B -u "$dir/ci.py" "$3"
+          ' bash "$PWD/$ADMIN" "$RUNNER_TEMP/approved" "$id"
+      - name: Package only the operator files
+        run: |
+          cd "$ADMIN"
+          sha256sum admin.py README.md | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rssplus-admin-6dc7807
+          path: |
+            tests/Benchmarks/pi4/admin/admin.py
+            tests/Benchmarks/pi4/admin/README.md
+            tests/Benchmarks/pi4/admin/SHA256SUMS
+          retention-days: 30
+          if-no-files-found: error
