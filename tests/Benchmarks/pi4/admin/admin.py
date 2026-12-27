@@ -88,7 +88,7 @@ def docker(*args):
 
 def verify_image(meta):
     require(meta['Id']==IMAGE and meta['Os']=='linux' and meta['Architecture']=='arm64'
-            and meta['Config']['Labels']['org.opencontainers.image.revision']==RC
+            and (meta['Config'].get('Labels') or {}).get('org.opencontainers.image.revision')==RC
             and not meta['Config']['Volumes'], 'Unapproved image')
 
 
@@ -223,7 +223,7 @@ def supervise(folder, cid, previous, waiter, deadline):
                     size,last = st.st_size,now
             require(now-last < 4,'Lost guard heartbeat')
             if seen < 3:
-                rows = docker('top',cid,'-eo','uid,gid,comm').splitlines()[1:]
+                rows = docker('top',cid,'-eo','uid,gid,pid,comm').splitlines()[1:]
                 require(rows and all(line.split()[:2]==[str(USER),str(USER)] for line in rows),
                         'Unexpected process identity')
                 seen = max(seen,len(rows))
