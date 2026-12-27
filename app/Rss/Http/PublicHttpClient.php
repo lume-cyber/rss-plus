@@ -63,7 +63,7 @@ final class PublicHttpClient
         $sink = new DownloadBuffer(Utils::streamFor(), $limit);
 
         try {
-            $response = Http::withUserAgent('rss-plus/0.2.0')
+            $response = Http::withUserAgent('rss-plus/0.3.0')
                 ->withoutRedirecting()
                 ->withOptions([
                     'verify' => true,

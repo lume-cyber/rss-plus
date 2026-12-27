@@ -5,6 +5,7 @@ namespace App\Reading;
 use App\Config\ConfiguredFeedList;
 use App\Models\Reader;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 final class ReaderNavigation
@@ -63,18 +64,39 @@ final class ReaderNavigation
         $query->whereRaw("($columns[0] like ? escape '!' or $columns[1] like ? escape '!')", [$pattern, $pattern]);
     }
 
-    public function props(ConfiguredFeedList $scope, array $filters, string $search): array
+    // One replaceable slot per profile. Cache only the expensive live
+    // aggregate. Scope totals, folders and saved counts are derived afresh.
+    private function unread(string $search, int $start, int $end): array
     {
         $owner = $this->reader->getKey();
-        [$start, $end] = self::day($this->reader);
+        $key = 'reader:counts:v1:'.$owner;
+        $stamp = hash_hmac('sha256', serialize([
+            DB::connection()->getDatabaseName(), $owner, $this->reader->auth_version,
+            $this->reader->library_version, $start, $end, array_keys($this->feeds), $search,
+        ]), (string) config('app.key'));
+        $cached = Cache::get($key);
+        if (($cached['stamp'] ?? null) === $stamp) {
+            return $cached['totals'];
+        }
+
         $unread = DB::table('posts as p')
             ->leftJoin('reader_reads as r', fn ($j) => $j->on('r.post_id', '=', 'p.id')->where('r.reader_id', $owner))
             ->whereNull('r.post_id')->whereIntegerInRaw('p.feed_id', array_keys($this->feeds));
         self::search($unread, $search, false);
         $rows = $unread->groupBy('p.feed_id')
             ->selectRaw('p.feed_id, count(*) as total, sum(p.published_at >= ? AND p.published_at < ?) as today', [$start, $end])
-            ->get()->keyBy('feed_id');
-        $counts = $rows->pluck('total', 'feed_id')->all();
+            ->get();
+        $totals = [$rows->pluck('total', 'feed_id')->all(), $rows->pluck('today', 'feed_id')->all()];
+        Cache::put($key, compact('stamp', 'totals'), 120);
+        return $totals;
+    }
+
+
+    public function props(ConfiguredFeedList $scope, array $filters, string $search): array
+    {
+        $owner = $this->reader->getKey();
+        [$start, $end] = self::day($this->reader);
+        [$counts, $today] = $this->unread($search, $start, $end);
         $sum = static fn ($ids) => array_sum(array_map(fn ($id) => $counts[$id] ?? 0, $ids));
         $ids = $scope->getFeedIds();
         // Archived snapshots have no live unread state. On the library root,
@@ -104,7 +126,7 @@ final class ReaderNavigation
             'unfiled' => $sum(array_keys($this->unfiled)),
             'counts' => [
                 'all' => $sum($ids), 'unread' => $sum($ids), 'recent' => 0,
-                'today' => array_sum(array_map(fn ($id) => $rows[$id]->today ?? 0, $ids)),
+                'today' => array_sum(array_map(fn ($id) => $today[$id] ?? 0, $ids)),
                 'bookmarks' => $totals->bookmarks, 'later' => $totals->later,
             ],
             'layout' => $layout ?? $prefs['layout'] ?? null,

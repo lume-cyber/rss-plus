@@ -19,15 +19,15 @@
             </div>
             <slot name="navigation"/>
             <div v-if="!reader" class="md:hidden mb-2">
-                <button @click="mobileShowOptions = !mobileShowOptions"
-                        class="border w-full rounded-sm py-1 px-3 hover:bg-gray-100 dark:hover:bg-gray-700 border-2 text-gray-600 dark:text-gray-400 dark:border-gray-600 gap-3 font-bold flex items-center">
+                <button type="button" aria-controls="reader-filters" :aria-expanded="mobileShowOptions" @click="mobileShowOptions = !mobileShowOptions"
+                        class="min-h-11 w-full rounded-sm py-1 px-3 hover:bg-gray-100 dark:hover:bg-gray-700 border-2 text-gray-700 dark:text-gray-200 dark:border-gray-400 gap-3 font-bold flex items-center">
                     <svg :class="{'rotate-90': mobileShowOptions}" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-caret-right-fill" viewBox="0 0 16 16">
                         <path d="m12.14 8.753-5.482 4.796c-.646.566-1.658.106-1.658-.753V3.204a1 1 0 0 1 1.659-.753l5.48 4.796a1 1 0 0 1 0 1.506z"/>
                     </svg>
                     Toggle filters & options
                 </button>
             </div>
-            <div class="md:shrink-0 md:max-w-xs min-w-0 wrap-anywhere w-full hidden md:block" :class="{'block!': mobileShowOptions}">
+            <div id="reader-filters" class="md:shrink-0 md:max-w-xs min-w-0 wrap-anywhere w-full hidden md:block" :class="{'block!': mobileShowOptions}">
 
                 <div v-if="!reader && (search || tag || feed || page !== 1)" class="mb-8">
                     <Link href="./" class="font-bold text-black dark:text-gray-400">&laquo; Back to home</Link>
@@ -39,7 +39,7 @@
                         <input type="search" aria-label="Search articles"
                                v-model="searchInputVal"
                                placeholder="Post name or description"
-                               class="w-full min-w-0 border border-gray-300 dark:border-black rounded-sm px-2 py-1 bg-white dark:bg-gray-900">
+                               class="w-full min-w-0 border border-gray-500 dark:border-gray-400 rounded-sm px-2 py-1 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-600 dark:placeholder:text-gray-400 min-h-10">
                         <button type="submit" class="mt-1 px-2 py-1 text-sm rounded-sm border dark:text-gray-300">Search</button>
                     </form>
                 </div>
@@ -54,7 +54,7 @@
                 <component :is="reader ? 'details' : 'div'" class="mb-8">
                     <summary v-if="reader" class="cursor-pointer font-medium">Feed details &amp; status</summary>
                     <h2 v-else class="font-bold dark:text-gray-400">Feeds</h2>
-                    <a v-if="manageFeedsEnabled && !reader" href="manage/feeds" class="block text-blue-600 dark:text-blue-400 font-medium py-2">Manage feeds</a>
+                    <a v-if="manageFeedsEnabled && !reader" href="manage/feeds" class="block text-teal-800 dark:text-teal-200 font-medium py-2">Manage feeds</a>
                     <template v-for="feed in feeds" :key="feed.url">
                         <Feed :feed="feed" :search="search" :personal="!!reader"/>
                         <hr class="last:hidden dark:border-gray-700">
@@ -76,7 +76,7 @@
                         <Link :href="reader ? 'reader' : './'">{{ library ? views[library.view] : 'Posts' }}</Link>
                         <span v-if="folder"> / {{ folder === 'unfiled' ? 'Unfiled' : navigation.folders.find(f => f.id === Number(folder))?.name }}</span>
                         <span v-if="tag"> / #{{ tag }}</span>
-                        <span v-if="feed && feeds.length === 1"> / <span :style="{ color: reader ? undefined : feeds[0].color}">{{ feeds[0].name }}</span></span>
+                        <span v-if="feed && feeds.length === 1"> / <span class="text-teal-800 dark:text-teal-200">{{ feeds[0].name }}</span></span>
                         <span v-if="search"> ?= {{ search }}</span>
                     </h2>
 

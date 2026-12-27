@@ -1,6 +1,6 @@
 <template>
     <div class="py-1 my-2">
-        <h4 class="font-bold text-black dark:text-gray-400" :style="{color: personal ? undefined : feed.color}">
+        <h4 class="font-bold border-l-4 pl-2 text-teal-800 dark:text-teal-200" :style="{borderLeftColor: feed.color}">
             <Link :data="readerLinks.params(search)" :href="readerLinks.feed(feed.url)">{{ feed.name }}</Link>
             <span v-if="feed.hidden" title="Posts hidden by default" class="text-xs ml-2 text-gray-600 dark:text-gray-300">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="inline bi bi-eye-slash" viewBox="0 0 16 16">
@@ -18,8 +18,8 @@
         <p v-else-if="personal && feed.failed" class="text-sm text-amber-800 dark:text-amber-200">
             Refresh failed.<span v-if="feed.retry"> Retry eligible {{ new Date(feed.retry * 1000).toLocaleString() }}</span>
         </p>
-        <p v-else-if="notice" role="status" class="mt-1 text-sm text-amber-700">{{ notice }}</p>
-        <div v-else-if="feed.reloading || pendingRefresh" class="flex gap-2 items-center text-gray-600 text-sm mt-1">
+        <p v-else-if="notice" role="status" class="mt-1 text-sm text-amber-800 dark:text-amber-200">{{ notice }}</p>
+        <div v-else-if="feed.reloading || pendingRefresh" class="flex gap-2 items-center text-gray-600 dark:text-gray-200 text-sm mt-1">
             <div :class="{'animate-spin': feed.reloading, 'text-green-600': pendingRefresh}">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41zm-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9z"/>
@@ -29,8 +29,8 @@
             <p v-if="feed.reloading">
                 Reloading feed...
             </p>
-            <p v-if="pendingRefresh" class="text-green-800">
-                <a target="#" @click="reload" class="cursor-pointer">Reloaded, refresh to show changes</a>
+            <p v-if="pendingRefresh" class="text-green-800 dark:text-green-200">
+                <button type="button" @click="reload" class="cursor-pointer underline">Reloaded, refresh to show changes</button>
             </p>
         </div>
     </div>

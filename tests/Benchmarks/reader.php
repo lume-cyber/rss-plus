@@ -20,6 +20,9 @@ if (PHP_SAPI !== 'cli' || getenv('APP_ENV') !== 'testing' || !in_array($count, [
 $dir = sys_get_temp_dir().'/rssplus-'.bin2hex(random_bytes(10));
 mkdir($dir, 0700);
 register_shutdown_function(static function () use ($dir) {
+    if (is_dir($dir.'/cache')) {
+        (new Illuminate\Filesystem\Filesystem())->deleteDirectory($dir.'/cache');
+    }
     foreach (glob($dir.'/*') as $file) {
         unlink($file);
     }

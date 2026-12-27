@@ -6,8 +6,10 @@ use App\Config\ConfiguredFeedProvider;
 use App\Models\Feed;
 use App\Models\Post;
 use App\Models\Reader;
+use App\Rss\PostPruner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
@@ -165,6 +167,67 @@ final class ReaderOrganizationTest extends TestCase
         $this->assertSame([101], array_column($second['posts'], 'id'));
         $previous = $this->library('?cursor='.urlencode($second['previous']));
         $this->assertSame(range(1, 100), array_column($previous['posts'], 'id'));
+    }
+
+    public function test_cached_counts_reconcile_after_every_library_change(): void
+    {
+        $this->login();
+        $old = $this->article(['published_at' => now()->subDays(40)->timestamp, 'title' => 'Archived']);
+        $current = $this->article(['title' => 'Visible']);
+        $counts = fn ($path = '') => $this->library($path)['navigation']['counts'];
+        $this->assertSame(2, $counts()['all']);
+        DB::enableQueryLog();
+        $this->assertSame(1, $counts('?view=today')['today']);
+        $this->assertStringNotContainsString('as today', implode(' ', array_column(DB::getQueryLog(), 'query')));
+        DB::disableQueryLog();
+        $this->assertSame(1, $counts('?query=Visible')['all']);
+        $this->assertStringNotContainsString('Visible', serialize(Cache::get('reader:counts:v1:1')));
+        $this->assertSame(0, $counts('?query=missing')['all']);
+        $this->assertSame(2, $counts()['all']);
+        $url = self::ROOT.'/posts/'.$current->id.'/state';
+        $this->patchJson($url, ['read' => true, 'later' => true])->assertOk();
+        $this->assertSame(1, $counts()['all']);
+        $this->assertSame(0, $counts()['later']);
+        $this->patchJson($url, ['read' => false])->assertOk();
+        $this->assertSame(1, $counts()['later']);
+
+        DB::transaction(function () {
+            DB::table('feeds')->where('id', $this->feed->id)->update(['last_fetched_at' => time()]);
+            $this->article();
+        });
+        $this->assertSame(3, $counts()['all']);
+        $this->postJson(self::ROOT.'/folders', ['name' => 'Test', 'feeds' => [$this->feed->id]])->assertOk();
+        $this->assertSame(3, $counts('/folder/1')['all']);
+        $this->patchJson(self::ROOT.'/folders/1', ['feeds' => []])->assertOk();
+        $this->assertSame(0, $counts('/folder/1')['all']);
+        $this->assertSame(3, $counts('/folder/unfiled')['all']);
+        $this->assertSame(1, app(PostPruner::class)->prune(30));
+        $this->assertDatabaseMissing('posts', ['id' => $old->id]);
+        $this->assertSame(2, $counts()['all']);
+        $selection = $this->library()['library']['selection'];
+        $this->postJson(self::ROOT.'/mark-read', ['selection' => $selection, 'confirmed' => true])
+            ->assertJsonPath('marked', 2);
+        $this->assertSame(0, $counts()['all']);
+        $this->assertSame(0, $counts()['later']);
+    }
+
+    public function test_failed_prune_revision_rolls_back_the_deletion(): void
+    {
+        $this->login();
+        $post = $this->article(['published_at' => now()->subDays(40)->timestamp]);
+        $this->assertSame(1, $this->library()['navigation']['counts']['all']);
+        DB::statement("CREATE TEMP TRIGGER interrupt_prune BEFORE UPDATE OF library_version ON readers
+            BEGIN SELECT RAISE(ABORT, 'interrupted'); END");
+        try {
+            app(PostPruner::class)->prune(30);
+            $this->fail('Expected an interrupted revision');
+        } catch (\Illuminate\Database\QueryException $e) {
+            $this->assertStringContainsString('interrupted', $e->getMessage());
+        } finally {
+            DB::statement('DROP TRIGGER interrupt_prune');
+        }
+        $this->assertDatabaseHas('posts', ['id' => $post->id]);
+        $this->assertSame(1, $this->library()['navigation']['counts']['all']);
     }
 
     public function test_private_organization_requires_session_and_csrf(): void

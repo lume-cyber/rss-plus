@@ -14,12 +14,15 @@ if (!isset($db, $kernel, $app, $now) || !$app->environment('testing')
     exit("Run reader.php with --library.\n");
 }
 config(['rssplus.reader.enabled' => true]);
+$pi = in_array('--pi', $argv, true);
+$iterations = $pi ? 100 : 20;
+$saveEvery = $pi ? 50 : 100;
 $password = bin2hex(random_bytes(24));
 DB::table('readers')->insert(['id' => 1, 'username' => 'bench', 'password_hash' => Hash::make($password)]);
 DB::statement('INSERT INTO reader_reads SELECT 1,id,? - id FROM posts WHERE id % 2 = 0', [$now]);
 DB::statement("INSERT INTO reader_saves (reader_id, post_id, source_feed_id, source_name, title, excerpt, url,
     published_at, published_at_is_estimated, bookmarked_at, later_at)
-    SELECT 1, id, feed_id, 'Fixture', title, description, url, published_at, 0, ?, ? FROM posts WHERE id % 100 = 0", [$now, $now]);
+    SELECT 1, id, feed_id, 'Fixture', title, description, url, published_at, 0, ?, ? FROM posts WHERE id % $saveEvery = 0", [$now, $now]);
 echo DB::table('reader_reads')->count()." read, ".DB::table('reader_saves')->count()." saved\n";
 
 $folders = in_array('--folders', $argv, true);
@@ -35,6 +38,13 @@ if ($folders) {
         }
     });
 }
+printf("With personal data %.2f MiB\n", DB::scalar('PRAGMA page_count') * DB::scalar('PRAGMA page_size') / 1048576);
+if ($pi || in_array('--file-cache', $argv, true)) {
+    $path = dirname($db).'/cache';
+    config(['cache.default' => 'file', 'cache.stores.file.path' => $path, 'cache.stores.file.lock_path' => $path]);
+    app('cache')->forgetDriver('file');
+}
+
 $cookies = [];
 $call = static function (string $method, string $path, array $body = []) use ($app, $kernel, &$cookies, &$ms, &$heap) {
     Auth::forgetGuards();
@@ -63,22 +73,33 @@ $call = static function (string $method, string $path, array $body = []) use ($a
     return json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
 };
 $call('POST', '/login', ['username' => 'bench', 'password' => $password]);
-DB::listen(static function (QueryExecuted $query) use (&$queries, &$select) {
+DB::listen(static function (QueryExecuted $query) use (&$queries, &$select, &$aggregate) {
     ++$queries;
-    if (str_contains($query->sql, 'as "p"') || str_contains($query->sql, 'as "s"')) {
+    if (str_contains($query->sql, 'as today')) {
+        $aggregate = $query;
+    }
+    if (str_contains($query->sql, 'sort_time')) {
         $select = $query;
     }
 });
 
 $deep = 1 + (int) ($count * 0.8);
 $cursor = $call('GET', '?page='.($deep - 1))['props']['next'];
+if (in_array('--plans', $argv, true)) {
+    $plan = DB::select('EXPLAIN QUERY PLAN '.$aggregate->sql, $aggregate->bindings);
+    fwrite(STDERR, 'counts '.implode(' / ', array_column($plan, 'detail')).PHP_EOL);
+}
 echo "case queries median_ms p95_ms peak_MiB\n";
-foreach (['all' => '', ...($folders ? ['folder' => '/folder/1'] : []), 'deep' => "?page=$deep&cursor=".urlencode($cursor), 'today' => '?view=today',
+foreach (['cold' => '', 'all' => '', ...($folders ? ['folder' => '/folder/1'] : []), 'deep' => "?page=$deep&cursor=".urlencode($cursor), 'today' => '?view=today',
     'unread' => '?view=unread', 'recent' => '?view=recent', 'bookmarks' => '?view=bookmarks',
     'later' => '?view=later', 'search' => '?query=needle', 'toggle' => '/posts/1/state'] as $case => $path) {
     $times = [];
+    $countTimes = [];
     $peak = 0;
-    for ($i = 0; $i <= 20; $i++) {
+    for ($i = 0; $i <= $iterations; $i++) {
+        if ($case === 'cold') {
+            Illuminate\Support\Facades\Cache::forget('reader:counts:v1:1');
+        }
         $queries = 0;
         $data = $case === 'toggle' ? $call('PATCH', $path, ['read' => $i % 2 === 1]) : $call('GET', $path);
         if ($case === 'toggle' ? $data['read'] !== ($i % 2 === 1) :
@@ -91,6 +112,9 @@ foreach (['all' => '', ...($folders ? ['folder' => '/folder/1'] : []), 'deep' =>
         }
         if ($i) {
             $times[] = $ms;
+            if ($case === 'cold') {
+                $countTimes[] = $aggregate->time;
+            }
             $peak = max($peak, $heap);
         } elseif ($case !== 'toggle' && in_array('--plans', $argv, true)) {
             $plan = DB::select('EXPLAIN QUERY PLAN '.$select->sql, $select->bindings);
@@ -98,7 +122,13 @@ foreach (['all' => '', ...($folders ? ['folder' => '/folder/1'] : []), 'deep' =>
         }
     }
     sort($times);
-    printf("%s %d %.2f %.2f %.2f\n", $case, $queries, ($times[9] + $times[10]) / 2, $times[18], $peak);
+    $mid = intdiv($iterations, 2);
+    $p95 = (int) ceil(.95 * $iterations) - 1;
+    printf("%s %d %.2f %.2f %.2f\n", $case, $queries, ($times[$mid - 1] + $times[$mid]) / 2, $times[$p95], $peak);
+    if ($countTimes) {
+        sort($countTimes);
+        printf("Grouped count SQL p95 %.2f ms\n", $countTimes[$p95]);
+    }
 }
 $selection = $call('GET', '?view=unread')['props']['library']['selection'];
 foreach (['bulk', 'repeat'] as $case) {
