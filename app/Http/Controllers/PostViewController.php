@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Config\ConfiguredFeedList;
 use App\Config\ConfiguredFeedProvider;
 use App\Rss\PostProvider;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -22,7 +21,7 @@ class PostViewController extends Controller
         $displayFeeds = $this->feedProvider->getAll();
         $displayFeeds->reloadOutdatedFeeds();
 
-        $postFeeds = $this->feedProvider->getVisible();
+        $postFeeds = $displayFeeds->visible();
 
         return $this->renderPostsView($request, $displayFeeds, $postFeeds);
     }
@@ -47,29 +46,22 @@ class PostViewController extends Controller
 
     protected function renderPostsView(Request $request, ConfiguredFeedList $displayFeeds, ConfiguredFeedList $postFeeds, array $additionalData = [])
     {
-        $page = max(intval($request->input('page')), 1);
-        $query = $request->get('query', '');
-        $subFilter = null;
-
-        if ($query) {
-            $escapedQuery = str_replace(['%', '_', '\\'], ['\\%', '\\_', '\\\\'], $query);
-            $subFilter = function (Builder $where) use ($escapedQuery) {
-                $where->where('title', 'like', '%' . $escapedQuery . '%')
-                    ->orWhere('description', 'like', '%' . $escapedQuery . '%');
-            };
-        }
-
-        $posts = $this->postProvider->getLatest(
+        $page = min(1000000000, max(1, $request->integer('page', 1)));
+        $query = $request->query('query', '');
+        $query = is_string($query) ? $query : '';
+        $token = $request->query('cursor', '');
+        $result = $this->postProvider->paginate(
             $postFeeds,
-            100,
+            $additionalData,
+            $query,
             $page,
-            $subFilter
+            is_string($token) ? $token : '',
         );
 
         $coreData = [
             "manageFeedsEnabled" => (bool) config("rssplus.admin.enabled"),
             'feeds' => $displayFeeds,
-            'posts' => $posts,
+            ...$result,
             'page' => $page,
             'search' => $query,
             'tag' => '',

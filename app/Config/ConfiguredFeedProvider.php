@@ -39,8 +39,22 @@ class ConfiguredFeedProvider
         $feedUrls = $this->config->getFeedUrls();
         $feeds = Feed::query()->whereIn('url', $feedUrls)->get()->keyBy('url');
 
+        // Materialize new subscriptions in bounded batches, including the
+        // first request after a bulk import. A concurrent creator may win.
+        $missing = array_diff($feedUrls, $feeds->keys()->all());
+        foreach (array_chunk($missing, 150) as $urls) {
+            $now = now();
+            Feed::query()->insertOrIgnore(array_map(fn ($url) => [
+                'url' => $url, 'last_fetched_at' => 0, 'last_accessed_at' => 0,
+                'created_at' => $now, 'updated_at' => $now,
+            ], $urls));
+            foreach (Feed::query()->whereIn('url', $urls)->get() as $feed) {
+                $feeds->put($feed->url, $feed);
+            }
+        }
+
         foreach ($feedUrls as $feedUrl) {
-            $feed = $feeds->get($feedUrl) ?? Feed::forSubscription($feedUrl);
+            $feed = $feeds->get($feedUrl);
 
             $configured = new ConfiguredFeed(
                 $feed,
@@ -59,14 +73,22 @@ class ConfiguredFeedProvider
 
     protected function updateLastAccessedForFeeds(array $feeds): void
     {
-        $ids = array_map(fn (ConfiguredFeed $feed) => $feed->feed->id, $feeds);
+        $cutoff = time() - 60;
+        $ids = [];
+        foreach ($feeds as $configured) {
+            // Older installs also contain Laravel-formatted datetime strings.
+            $last = $configured->feed->last_accessed_at;
+            if (!is_numeric($last) || $last <= $cutoff) {
+                $ids[] = $configured->feed->id;
+            }
+        }
 
         if (empty($ids)) {
             return;
         }
 
         Feed::query()->whereIn('id', $ids)->update([
-            'last_accessed_at' => now()
+            'last_accessed_at' => time()
         ]);
     }
 

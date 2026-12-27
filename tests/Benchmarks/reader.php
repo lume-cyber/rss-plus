@@ -71,10 +71,11 @@ DB::transaction(static function () use ($count, $now) {
 });
 printf("%d feeds, %d posts, %.2f MiB, PHP %s, SQLite %s\n", $count, DB::table('posts')->count(),
     filesize($db) / 1048576, PHP_VERSION, DB::selectOne('select sqlite_version() as v')->v);
-DB::listen(static function (QueryExecuted $event) use (&$queries, &$postMs, &$sqlMs) {
+DB::listen(static function (QueryExecuted $event) use (&$queries, &$postMs, &$sqlMs, &$select) {
     ++$queries;
     $sqlMs += $event->time;
     if (str_contains($event->sql, 'from "posts"')) {
+        $select = $event;
         $postMs += $event->time;
     }
 });
@@ -91,7 +92,20 @@ foreach ([
     'miss' => ['/?query=absent', 0],
     'feed' => ["/f/$feed", 100],
     'tag' => ['/t/Group0', 100],
+    'cursor' => ['', 100],
 ] as $name => [$path, $expected]) {
+    if ($name === 'cursor') {
+        // Obtain a real next link outside the timed section.
+        $request = Request::create('/?page='.($deep - 1), 'GET', [], [], [], ['HTTP_X_INERTIA' => 'true']);
+        $response = $kernel->handle($request);
+        $kernel->terminate($request, $response);
+        $token = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR)['props']['next'];
+        if (!$token) {
+            throw new RuntimeException('Missing deep cursor');
+        }
+        $path = '/?'.http_build_query(['page' => $deep, 'cursor' => $token]);
+        unset($request, $response, $token);
+    }
     $samples = [];
     for ($i = 0; $i <= 20; ++$i) {
         $app->forgetInstance(ConfiguredFeedProvider::class);
@@ -117,6 +131,16 @@ foreach ([
             count(array_unique(array_column($posts, 'url'))) !== $expected ||
             ($name === 'hit' && count(array_filter($posts, fn ($p) => str_contains($p['title'], 'needle'))) !== $expected)) {
             throw new RuntimeException("$name unexpected response");
+        }
+        if ($name === 'deep') {
+            $deepIds = array_column($posts, 'id');
+        }
+        if ($name === 'cursor' && array_column($posts, 'id') !== $deepIds) {
+            throw new RuntimeException('Cursor page differs from numbered page');
+        }
+        if (!$i && in_array('--plans', $argv, true)) {
+            $plan = DB::select('EXPLAIN QUERY PLAN '.$select->sql, $select->bindings);
+            fwrite(STDERR, $name.' '.implode(' / ', array_column($plan, 'detail')).PHP_EOL);
         }
         if ($i) {
             $samples[] = [$postMs, $sqlMs, $elapsed, $peak];

@@ -10,7 +10,7 @@
                     Toggle filters & options
                 </button>
             </div>
-            <div class="md:max-w-xs w-full hidden md:block" :class="{'block!': mobileShowOptions}">
+            <div class="md:max-w-xs min-w-0 wrap-anywhere w-full hidden md:block" :class="{'block!': mobileShowOptions}">
 
                 <div v-if="search || tag || feed || page !== 1" class="mb-8">
                     <Link href="./" class="font-bold text-black dark:text-gray-400">&laquo; Back to home</Link>
@@ -19,37 +19,36 @@
                 <div class="mb-8">
                     <h2 class="font-bold mb-2 dark:text-gray-400">Search</h2>
                     <form @submit.prevent="submitSearch">
-                        <input type="text"
+                        <input type="search" aria-label="Search articles"
                                v-model="searchInputVal"
                                placeholder="Post name or description"
-                               @change="submitSearch"
-                               class="border border-gray-300 dark:border-black rounded-sm px-2 py-1 w-full bg-white dark:bg-gray-900">
-                        <button type="submit" class="hidden"></button>
+                               class="w-full min-w-0 border border-gray-300 dark:border-black rounded-sm px-2 py-1 bg-white dark:bg-gray-900">
+                        <button type="submit" class="mt-1 px-2 py-1 text-sm rounded-sm border dark:text-gray-300">Search</button>
                     </form>
                 </div>
 
                 <div v-if="tags.length > 0" class="mb-8">
                     <h2 class="font-bold mb-2 dark:text-gray-400">Tags</h2>
-                    <template v-for="tag in tags">
-                        <Tag :tag="tag" class="mr-3 font-bold text-gray-600 dark:text-gray-500"/>
+                    <template v-for="tag in tags" :key="tag">
+                        <Tag :tag="tag" :search="search" class="mr-3 font-bold text-gray-600 dark:text-gray-500"/>
                     </template>
                 </div>
 
                 <div class="mb-8">
                     <h2 class="font-bold dark:text-gray-400">Feeds</h2>
                     <a v-if="manageFeedsEnabled" href="manage/feeds" class="block text-blue-600 dark:text-blue-400 font-medium py-2">Manage feeds</a>
-                    <template v-for="feed in feeds">
-                        <Feed :feed="feed"/>
+                    <template v-for="feed in feeds" :key="feed.url">
+                        <Feed :feed="feed" :search="search"/>
                         <hr class="last:hidden dark:border-gray-700">
                     </template>
                 </div>
 
             </div>
         </div>
-        <div class="md:w-2/3 xl:w-3/4 px-6 md:px-12 md:overflow-auto md:h-full py-2">
+        <div class="min-w-0 md:w-2/3 xl:w-3/4 px-6 md:px-12 md:overflow-auto md:h-full py-2">
             <div :class="{'max-w-lg': postFormat === 'card', 'max-w-2xl': postFormat === 'list', 'w-full': postFormat === 'compact' || postFormat === 'grid'}">
 
-                <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center flex-wrap gap-2 wrap-anywhere justify-between mb-2">
                     <h2 class="font-bold text-black dark:text-gray-400">
                         <Link href="./">Posts</Link>
                         <span v-if="tag"> / #{{ tag }}</span>
@@ -62,19 +61,8 @@
                     </div>
                 </div>
 
-                <div class="-mx-4" :class="{ 'flex flex-wrap': postFormat === 'grid' }">
-                    <template v-for="post in posts">
-                        <Post :post="post" :format="postFormat" :class="{'flex-1 min-w-sm w-md max-w-lg': postFormat === 'grid'}"/>
-                        <div v-if="postFormat !== 'grid'" class="px-4">
-                            <hr class="dark:border-gray-700">
-                        </div>
-                    </template>
-                </div>
-
-                <div class="py-2 flex">
-                    <Link v-if="page > 1" :href="pagePath" :data="{page: page-1}" class="cursor-pointer text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 font-bold py-2 hover:text-black">&laquo; Previous Page</Link>
-                    <Link v-if="posts.length === 100" :href="pagePath" :data="{page: page + 1}" class="ml-auto cursor-pointer text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 font-bold py-2 hover:text-black">Next Page &raquo;</Link>
-                </div>
+                <ArticleList :posts="posts" :format="postFormat" :search="search"/>
+                <ArticlePagination :path="pagePath" :page="page" :search="search" :previous="previous" :next="next"/>
 
             </div>
         </div>
@@ -82,16 +70,19 @@
 
 </template>
 <script>
-    import Post from "../Parts/Post.vue";
+    import ArticleList from "../Parts/ArticleList.vue";
+    import ArticlePagination from "../Parts/ArticlePagination.vue";
     import Feed from "../Parts/Feed.vue";
     import Tag from "../Parts/Tag.vue";
     import FormatSelector from "../Parts/FormatSelector.vue";
 
     export default {
-        components: {FormatSelector, Tag, Feed, Post},
+        components: {FormatSelector, Tag, Feed, ArticleList, ArticlePagination},
         props: {
             manageFeedsEnabled: Boolean,
             page: Number,
+            previous: String,
+            next: String,
             feeds: Array,
             posts: Array,
             tag: {
@@ -139,13 +130,21 @@
             },
             updateFormat(postFormat) {
                 this.postFormat = postFormat;
-                window.localStorage.setItem('post-format', postFormat);
+                try {
+                    window.localStorage.setItem('post-format', postFormat);
+                } catch {
+                    // Storage can be disabled by the browser.
+                }
             }
         },
         mounted() {
-            const format = window.localStorage.getItem('post-format');
-            if (format) {
-                this.postFormat = format;
+            try {
+                const format = window.localStorage.getItem('post-format');
+                if (['card', 'grid', 'list', 'compact'].includes(format)) {
+                    this.postFormat = format;
+                }
+            } catch {
+                // Keep the default when storage is unavailable.
             }
         }
     }
