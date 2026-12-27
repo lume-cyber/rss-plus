@@ -1,6 +1,35 @@
 # Changelog
 
-## 0.2.0 — unreleased
+## 0.3.0 — unreleased · The Reading Experience
+
+### Added
+
+- Optional local reader profile with CLI setup, recovery, HTTPS sessions
+  and private-only access. Public reading remains the upgrade default.
+- Manual or optional on-open read marking, filtered bulk confirmation,
+  Today, Unread, Recently Read, Bookmarks and Read Later.
+- Persistent folders, unread totals, local time zones, theme, density,
+  text size, ordering and layout overrides.
+- Optional reading panel with previous and next navigation, shortcuts,
+  mobile full-screen reading and bounded publisher-supplied text.
+- Isolated benchmarks and native ARM64 upgrade and restore checks from 0.2.0.
+
+### Changed
+
+- Stable timestamp and ID ordering, cursor pagination with legacy page
+  links, literal search, responsive layouts and higher contrast controls.
+- One short-lived count cache per reader with revision and day checks.
+  Pruning commits deletions and revision changes together.
+- Thumbnail access now runs through Laravel. Remove any old direct static
+  storage mapping and purge edge caches before enabling private reading.
+
+### Upgrade
+
+Back up the stopped instance and preserve the encryption key and
+administrator credentials. Four additive migrations introduce personal
+state and feed content. See [upgrade and rollback](docs/UPGRADE.md).
+
+## 0.2.0
 
 ### Added
 

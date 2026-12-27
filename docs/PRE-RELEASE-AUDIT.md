@@ -1,3 +1,5 @@
+Current review for v0.3.0 — [Phase 6 qualification](PHASE-6.md).
+
 # v0.2.0 pre-release review
 
 The comparison starts at rssplus-v0.1.0 (7da6d5b) and ends at the requested

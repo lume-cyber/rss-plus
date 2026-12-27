@@ -1,4 +1,4 @@
-# RSS+ v0.2.0 upgrade and rollback
+# RSS+ v0.2.0 to v0.3.0 upgrade and rollback
 
 Use this plan only after release approval and publication. It targets the
 DietPi checkout at `/opt/rss-plus-secure`. It assumes Compose service
@@ -7,6 +7,11 @@ mount. These are planning assumptions. The live host, Caddyfile and
 production storage were not inspected. Stop if the service, project name,
 paths or ownership differ. Do not change other services or the shared
 proxy as part of this procedure.
+
+**Visibility warning.** The old image always serves public content.
+Keep a restricted edge during testing and rollback. Never rely on a
+v0.3.0 environment flag to protect a v0.2.0 container. Preserve administrator
+credentials. Create the separate reader profile only after migration.
 
 ## 1. Inventory and stage without downtime
 
@@ -43,8 +48,11 @@ counts privately. Save an OPML export only if supported by the old version.
 
 Review the installed Compose file against the release version. Stage the
 reviewed file outside the live directory. Preserve custom mounts, network,
-CPU, service name, port and Caddy integration. The new feed limit defaults
-to 8388608 bytes even if the previous Compose file omits the variable.
+CPU, service name, port and Caddy integration. Use the new Compose environment mapping for
+RSSPLUS_READER_ENABLED, RSSPLUS_PUBLIC_READER_ENABLED and
+RSSPLUS_READING_STORAGE_BYTES. The defaults are false, true and 134217728.
+Allow space for SQLite overhead and up to 128 MiB of additional body text.
+Leave the reader public only where that is already intended.
 Ensure no exported shell variable overrides the chosen image or data path.
 Stage the approved image by digest and verify linux/arm64. For example,
 after setting NEW_IMAGE to the published, verified image reference:
@@ -99,16 +107,23 @@ to the operator, so the verifier uses that same numeric identity.
    binding and RSSPLUS_ADMIN_ALLOW_HTTP=false for the HTTPS setup.
 2. Check `dc config --quiet` and `dc config --images`. Run
    `dc up -d --no-deps --wait --wait-timeout 180 rss-plus`.
-   Startup adds feed health fields, a feed and publication index, and two
-   timestamp fields. Existing posts are not deduplicated or rewritten.
+   Startup applies four additive migrations for the profile, library,
+   folders and bounded text storage. Existing posts keep their IDs.
+   The new image refuses a public/storage mapping. Remove any custom
+   static alias or legacy symlink without deleting its target. Purge
+   cached public pages and thumbnails before switching to private mode.
 3. Verify `dc ps rss-plus` and
    `dc exec -T --user www rss-plus php85 artisan migrate:status`.
-   All seven migrations should be applied. Repeat the SQLite checks
+   All eleven migrations should be applied. Repeat the SQLite checks
    inside the running container against /app/storage/database/database.sqlite.
    Compare counts, key fingerprint and representative thumbnails with the
    snapshot. Do not print the key. Check for failed jobs and worker restarts.
 4. Check the existing Caddy hostname with certificate verification enabled.
-   Expect /up and the reader to return 200. When admin is enabled expect
+   Expect /up to return 200. Test public pagination and a real thumbnail
+   where public reading is intended. For personal reading follow the
+   [account guide](READER-ACCOUNT.md). In private mode verify redirects
+   for signed-out page requests, denied JSON and thumbnail access and
+   successful sign-in and logout. When admin is enabled expect
    401 from /manage/feeds without credentials, 200 after login and 403
    from direct backend HTTP. Verify HTTPS assets, a CSRF-protected action,
    a normal public feed refresh and no repeated duplicate articles.
@@ -123,7 +138,7 @@ to the operator, so the verifier uses that same numeric identity.
 
 ## 4. Roll back if acceptance fails
 
-Stop on migration or integrity errors, key mismatch, missing content,
+Close external access before rollback. Stop on migration or integrity errors, key mismatch, missing content,
 persistent queue failures or an authentication regression. Do not run
 migrate:fresh, delete volumes or point the old image at the upgraded
 database. A rollback discards changes made since the cold backup.

@@ -1,4 +1,4 @@
-# Personal library · Phases 3–5
+# Personal library · v0.3.0
 
 [Set up a reader account](READER-ACCOUNT.md) and open `/reader`. The library
 belongs to that profile in the existing SQLite database. Public pages retain
@@ -31,7 +31,9 @@ while visible. Local changes also notify other tabs. Refresh completion,
 pruning and personal changes invalidate the revision. Counts use grouped
 queries on navigation and reload. No periodic full count scan runs while
 the revision and local date stay unchanged. Large searches still scan text
-for the page and counters. The reader does not maintain a counter cache.
+for the page and counters. The reader keeps a single replaceable cache of live unread totals for
+up to two minutes. A revision change or a different day, search or feed
+catalogue invalidates it immediately. See [measurements](PHASE-6.md).
 
 ## Personal settings
 

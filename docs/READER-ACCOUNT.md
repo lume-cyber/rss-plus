@@ -1,16 +1,15 @@
-# RSS+ personal reader · v0.3.0 Phase 2
+# RSS+ personal reader · v0.3.0
 
 The public reader remains the default. One optional local profile can sign
 in at `/reader/login` and use `/reader`. The profile has no administrative
 permissions. The separate HTTP Basic credentials for `/manage` do not sign
-anyone into the reader. This phase includes navigation and account access.
-See the [Phase 3 library guide](PERSONAL-LIBRARY.md) for reading history, bookmarks and Read Later.
+anyone into the reader.
+See the [personal library guide](PERSONAL-LIBRARY.md) for reading history, bookmarks and Read Later.
 
 ## Installation and safe setup
 
-Use a build containing Phase 2. The published 0.2.0 image ignores these
-settings and serves public content. The Compose image default still points
-to that release. Never rely on new settings alone to secure an older image.
+Use a verified v0.3.0 build. The published 0.2.0 image ignores these
+settings and serves public content. An existing environment file may still pin that release. Never rely on new settings alone to secure an older image.
 
 1. Back up the stopped storage volume and environment file. Keep the
    installation key, SQLite database, feeds.txt and thumbnail files together.
@@ -19,12 +18,12 @@ to that release. Never rely on new settings alone to secure an older image.
    frontend and build the development image on an ARM64 Docker host.
 
    ```sh
-   docker buildx build --platform linux/arm64 --load -f docker/Dockerfile -t rss-plus:phase2 .
+   docker buildx build --platform linux/arm64 --load -f docker/Dockerfile -t rss-plus:reader-test .
    ```
 
    Use a separate checkout, unused port and empty data directory for tests.
    Copy `.env.rssplus.example` to a new `.env.rssplus` for a fresh instance.
-   Keep the file private. Set `RSSPLUS_IMAGE=rss-plus:phase2` for this build.
+   Keep the file private. Set `RSSPLUS_IMAGE=rss-plus:reader-test` for this build.
    The container runs the additive readers migration on startup. Bare PHP
    installations run `php artisan migrate` and rebuild cached config and routes.
 3. Terminate HTTPS at the trusted edge. Keep the application port on loopback
@@ -58,9 +57,9 @@ to that release. Never rely on new settings alone to secure an older image.
    public registration, email recovery or default password.
 6. Verify HTTPS login, feed and tag navigation, search, pagination and logout.
    Check all four layouts. The workspace inherits the browser's existing
-   `post-format` choice. Overrides in this phase last for the tab's session
-   and do not replace the anonymous preference. Profile-level appearance
-   settings come later.
+   `post-format` choice until a profile layout is saved. Select
+   Appearance & timezone to set the default. Feed and folder overrides
+   each fall back to that default. Public preferences remain separate.
 
 ## Private-only checklist
 
@@ -125,8 +124,8 @@ publish a development listener. Reader and admin HTTP exceptions are separate.
 
 ## Upgrade and rollback
 
-The migration adds a single SQLite table and leaves articles, feeds and
-thumbnail paths intact. The authenticated session guard uses the existing
+Four migrations add personal state and bounded text storage. Existing
+articles, feeds and thumbnail paths stay intact. The authenticated session guard uses the existing
 application key. Replacing that key breaks existing cookies. For rollback,
 close the edge first, restore a matching cold backup and image, then check
 access before reopening. Older versions do not implement private reading.

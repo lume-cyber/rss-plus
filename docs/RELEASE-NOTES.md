@@ -1,31 +1,44 @@
-# RSS+ v0.2.0 release notes (draft)
+# RSS+ v0.3.0 · The Reading Experience
 
-RSS+ now shows when a feed last worked, what failed and when it will retry.
-Use **Refresh** or **Retry** in Manage feeds to request an earlier update.
-Reader pages continue to show cached articles while publishers are unavailable.
+Keep the familiar public reader or sign in to a personal workspace.
+Card, Grid, List and Compact are all available with or without the
+reading panel. Open **Read here** for a preview, use J and K to move
+between stories, or choose the publisher link. Press ? in the panel
+for keyboard help.
 
-Move subscriptions with **Import OPML** and **Export OPML**. Review the
-preview before saving. Import keeps existing settings. Tags, colors and
-hidden status can round-trip between RSS+ installations.
+## Highlights
 
-The reader also handles undated RSS and Atom entries, suppresses matching
-stories published under different GUIDs and improves small-screen and
-dark-theme controls. Existing duplicates remain in place. The command
-`php85 artisan rss:audit-duplicates` reports possible matches without edits.
+- Follow unread stories across devices. Mark one article or confirm a
+  filtered selection. On-open marking is optional.
+- Organize feeds in multiple personal folders without editing subscription
+  tags. Choose layouts by feed or folder, set a local time zone for Today
+  and adjust theme, text size, reading width, density and thumbnails.
+- Keep Bookmarks and Read Later separately. Saved excerpts survive normal
+  article pruning and feed removal.
+- Search for literal text, move through stable pages and see unread totals
+  with a bounded cache that refreshes after library changes.
 
-## Before installing
+## Before upgrading
 
-- Target platform is Linux ARM64. Planned image is
-  `ghcr.io/lume-cyber/rss-plus:0.2.0`. Use it only after publication.
-- Back up your stopped installation including its SQLite files, encryption
-  key, subscriptions, thumbnails and environment. Startup applies three
-  additive migrations. Roll back with the complete pre-upgrade snapshot.
-- Private-network feeds, DTDs, insecure HTTPS redirects and oversized
-  responses are blocked. The default feed limit is 8 MiB. Some thumbnails
-  may be skipped. OPML folders become flat tags.
-- Review [installation](../README.md), [upgrade and recovery](UPGRADE.md),
-  [fetch restrictions](FETCHING.md) and [OPML compatibility](OPML.md).
+Back up the stopped storage directory, environment file and Compose
+configuration. Preserve the installation key and administrator hash.
+Use the matching v0.3.0 image and Compose file. The application applies
+four additive migrations. Public reading stays enabled by default.
 
-No changes to your reverse proxy are required if it already forwards the
-original HTTPS scheme and its exact address is trusted by RSS+. Verify
-authentication after the upgrade.
+Provision the optional profile with the interactive account command.
+Reader access requires HTTPS outside explicit loopback development.
+Remove direct storage aliases and purge old public caches before enabling
+private mode. Rolling back to v0.2.0 restores public behavior.
+
+## Limits
+
+One personal profile per installation. Authenticated readers can access
+publisher-supplied feed text up to 32 KiB per article, with 1 MiB of
+writes per refresh and a default 128 MiB text budget. No web scraping
+or full-page archive. Public previews and older articles use excerpts.
+Saved copies retain bounded excerpts. Devices reconcile while visible
+and on focus, so remote changes can take up to the next 30-second check.
+
+[Upgrade and rollback](https://github.com/lume-cyber/rss-plus/blob/rssplus-v0.3.0/docs/UPGRADE.md) ·
+[Reader setup](https://github.com/lume-cyber/rss-plus/blob/rssplus-v0.3.0/docs/READER-ACCOUNT.md) ·
+[Changelog](https://github.com/lume-cyber/rss-plus/blob/rssplus-v0.3.0/CHANGELOG.md)
