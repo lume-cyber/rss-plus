@@ -22,9 +22,9 @@ export function useLibrary() {
         }, 70);
     }
 
-    async function request(path, method = 'GET', data) {
+    async function request(path, method = 'GET', data, signal = lifetime.signal) {
         const response = await fetch(new URL('reader/' + path, document.baseURI), {
-            method, signal: lifetime.signal, cache: 'no-store',
+            method, signal, cache: 'no-store',
             headers: { Accept: 'application/json', 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': page.props.reader.csrf },
             body: data && JSON.stringify(data),
@@ -54,12 +54,13 @@ export function useLibrary() {
         }
     }
 
-    async function apply(key, path, data, message) {
+    async function apply(key, path, data, message, post) {
         if (pending.value.has(key) || pending.value.has('bulk')) return;
         pending.value.add(key);
         try {
             const result = await request(path, key === 'bulk' ? 'POST' : 'PATCH', data);
             clearTimeout(dismiss);
+            if (post) Object.assign(post.state, result);
             notice.value = message || `Marked ${result.marked} articles as read.`;
             dismiss = setTimeout(() => notice.value = '', 3000);
             channel?.postMessage('changed');
@@ -102,7 +103,7 @@ export function useLibrary() {
             bookmarked: value ? 'Bookmark added.' : 'Bookmark removed.',
             later: value ? 'Added to Read Later.' : 'Removed from Read Later.',
         };
-        apply(post.id, path, { [flag]: value }, messages[flag]);
+        return apply(post.id, path, { [flag]: value }, messages[flag], post);
     }
 
     function markAll() {
@@ -136,5 +137,5 @@ export function useLibrary() {
         window.removeEventListener('popstate', sync);
         document.removeEventListener('visibilitychange', sync);
     });
-    return { pending, notice, toggle, markAll, organize };
+    return { pending, notice, toggle, markAll, organize, request };
 }

@@ -33,6 +33,8 @@ Route::prefix('reader')->name('reader.')->group(function () {
         Route::post('folders', [OrganizationController::class, 'folders']);
         Route::match(['patch', 'delete'], 'folders/{id}', [OrganizationController::class, 'folders'])->whereNumber('id');
         Route::patch('preferences', [OrganizationController::class, 'preferences']);
+        Route::get('article/{kind}/{id}', [ReadingController::class, 'article'])
+            ->whereIn('kind', ['posts', 'saves'])->whereNumber('id');
         Route::patch('posts/{id}/state', [ReadingController::class, 'change'])->whereNumber('id')->name('state');
         Route::patch('saves/{id}', [ReadingController::class, 'change'])->whereNumber('id')->name('saved');
         Route::post('mark-read', [ReadingController::class, 'bulk'])->middleware('throttle:12,1,reader-bulk:');

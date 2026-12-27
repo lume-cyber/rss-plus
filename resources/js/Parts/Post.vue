@@ -7,8 +7,8 @@
         <ArticleMeta :post="post" :search="search"/>
 
         <div :class="{'flex items-center gap-5': showImages && formatList && post.thumbnail}">
-            <div v-if="showImages && post.thumbnail && !formatCompact" :class="{'w-32': formatList}">
-                <a :href="post.url" target="_blank" class="block overflow-hidden rounded-sm my-2 border dark:border-black">
+            <div v-if="publisher && showImages && post.thumbnail && !formatCompact" :class="{'w-32': formatList}">
+                <a :href="publisher" target="_blank" rel="noopener noreferrer" class="block overflow-hidden rounded-sm my-2 border dark:border-black">
                     <img :src="`storage/${post.thumbnail}`"
                          loading="lazy"
                          class="w-full object-cover saturate-50"
@@ -16,8 +16,8 @@
                          :alt="post.title">
                 </a>
             </div>
-            <div v-if="showImages && formatGrid && !post.thumbnail && post.url">
-              <a :href="post.url" target="_blank"
+            <div v-if="showImages && formatGrid && !post.thumbnail && publisher">
+              <a :href="publisher" target="_blank" rel="noopener noreferrer"
                  :title="post.title"
                  class="block overflow-hidden rounded-sm my-2 border dark:border-black">
                 <div :style="{backgroundColor: post.feed.color}"
@@ -31,7 +31,7 @@
 
             <div :class="{'whitespace-nowrap text-ellipsis overflow-hidden': formatCompact, 'flex-1 min-w-0': formatList}">
                 <h3 class="font-bold text-black dark:text-gray-300" :class="{'text-lg': formatCard, 'text-md': formatList, 'inline': formatCompact}">
-                    <a v-if="post.url" :href="post.url" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ post.title }}</a>
+                    <a v-if="publisher" :href="publisher" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ post.title }}</a>
                     <span v-else>{{ post.title }}</span>
                 </h3>
 
@@ -44,6 +44,7 @@
     </div>
 </template>
 <script>
+import { publisherLink } from '../util';
 import ArticleMeta from "./ArticleMeta.vue";
 
 export default {
@@ -57,6 +58,9 @@ export default {
         }
     },
     computed: {
+        publisher() {
+            return publisherLink(this.post.url);
+        },
         showImages() {
             return this.$page.props.navigation?.preferences.thumbnails ?? true;
         },

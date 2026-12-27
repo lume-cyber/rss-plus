@@ -109,6 +109,7 @@ final class ReaderNavigation
             ],
             'layout' => $layout ?? $prefs['layout'] ?? null,
             'preferences' => $prefs + ['theme' => 'system', 'size' => 'normal', 'density' => 'comfortable',
+                'readingWidth' => 'standard', 'readingFont' => 'sans', 'markOnOpen' => false, 'shortcuts' => true,
                 'order' => 'newest', 'timezone' => 'UTC', 'thumbnails' => true, 'sidebar' => true],
             'day' => $start,
         ];

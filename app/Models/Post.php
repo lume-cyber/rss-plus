@@ -24,6 +24,9 @@ class Post extends Model
 {
     use HasFactory;
 
+    // Transient parser output, never an Eloquent attribute or timeline field.
+    public ?\App\Rss\ReadingContent $readingContent = null;
+
     protected $casts = ['published_at_is_estimated' => 'boolean'];
 
     protected $fillable = ['url', 'title', 'description', 'published_at', 'guid'];

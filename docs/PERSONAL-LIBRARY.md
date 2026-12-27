@@ -1,4 +1,4 @@
-# Personal library · Phases 3 and 4
+# Personal library · Phases 3–5
 
 [Set up a reader account](READER-ACCOUNT.md) and open `/reader`. The library
 belongs to that profile in the existing SQLite database. Public pages retain
@@ -39,7 +39,7 @@ Under **Appearance & timezone**, choose a global layout, theme, text
 size, density, newest or oldest ordering, thumbnail visibility, desktop
 sidebar visibility and an IANA zone such as America/Toronto. System theme
 follows the device. Today spans local midnight up to the next local
-midnight, even on 23- or 25-hour days. Read marking remains manual.
+midnight, even on 23- or 25-hour days. Read marking defaults to manual. The [reading panel](READING-PANEL.md) can optionally mark articles when their text loads.
 
 The four layout buttons save the scope shown above them. A feed uses
 its own override, a folder uses its own override and each falls back

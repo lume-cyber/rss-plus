@@ -17,6 +17,7 @@ final class FeedPostStore
      */
     public function store(Feed $feed, array $items): \Generator
     {
+        $content = new ReadingContentStore();
         $pending = [];
         foreach ($items as $item) {
             if ($item->published_at === null && isset($pending[$item->guid])) {
@@ -31,6 +32,7 @@ final class FeedPostStore
             foreach ($feed->posts()->whereIn('guid', $guids)->get() as $existing) {
                 $item = $pending[$existing->guid];
                 unset($pending[$existing->guid]);
+                $content->add($existing->id, $item->readingContent);
                 $existing->fill($item->only(['title', 'url']));
                 if ($item->published_at !== null) {
                     $existing->published_at = $item->published_at;
@@ -82,8 +84,10 @@ final class FeedPostStore
                 $post->published_at_is_estimated = $item->published_at === null;
                 $post->published_at = $item->published_at ?? $firstSeen;
                 $post->save();
+                $content->add($post->id, $item->readingContent);
                 yield $post;
             }
         }
+        $content->flush();
     }
 }

@@ -63,7 +63,7 @@
 
             </div>
         </div>
-        <div :class="reader && 'md:flex-1'" class="min-w-0 md:w-2/3 xl:w-3/4 px-6 md:px-12 md:overflow-auto md:h-full py-2">
+        <div ref="timeline" tabindex="-1" scroll-region :class="reader && 'md:flex-1'" class="min-w-0 md:w-2/3 xl:w-3/4 px-6 md:px-12 md:overflow-auto md:h-full py-2">
             <button v-if="reader" class="hidden md:inline-flex items-center min-h-10 text-sm font-medium text-teal-800 dark:text-teal-200"
                     aria-controls="sidebar" :aria-expanded="!!navigation.preferences.sidebar"
                     @click="actions.organize('preferences', {sidebar: !navigation.preferences.sidebar})">
@@ -90,16 +90,28 @@
 
                 <slot name="toolbar"/>
                 <ArticleList :posts="posts" :format="postFormat" :search="search">
-                    <template #actions="{post}"><slot name="actions" :post="post"/></template>
+                    <template #actions="{post}">
+                        <button type="button" class="inline-flex items-center gap-2 text-sm font-semibold min-h-10 text-teal-800 dark:text-teal-200 hover:underline"
+                                aria-haspopup="dialog" :aria-label="'Read here · ' + post.title"
+                                @click="$refs.panel.open(post, $event.currentTarget)">
+                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+                                <path d="M10 5Q6 2 2 4v12q4-2 8 1 4-3 8-1V4q-4-2-8 1v12"/>
+                            </svg>Read here
+                        </button>
+                        <slot name="actions" :post="post"/>
+                    </template>
                 </ArticleList>
                 <ArticlePagination :view="library?.view" :path="pagePath" :page="page" :search="search" :previous="previous" :next="next"/>
 
             </div>
         </div>
+        <ReadingPanel ref="panel" :posts="posts" :preferences="navigation?.preferences"
+                      @restore="$refs.timeline.focus({preventScroll:true})"/>
     </div>
 
 </template>
 <script>
+    import ReadingPanel from "../Parts/ReadingPanel.vue";
     import { views } from "../Parts/useLibrary";
     import { readerLinks, browserLayout } from "../Parts/readerLinks";
     import ArticleList from "../Parts/ArticleList.vue";
@@ -116,7 +128,7 @@
         setup() {
             return { links: readerLinks(), views };
         },
-        components: {FormatSelector, Tag, Feed, ArticleList, ArticlePagination},
+        components: {ReadingPanel, FormatSelector, Tag, Feed, ArticleList, ArticlePagination},
         props: {
             reader: Object,
             navigation: Object,

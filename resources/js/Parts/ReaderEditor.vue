@@ -45,7 +45,8 @@
                 </label>
                 <label class="flex items-center gap-2"><input type="checkbox" v-model="draft.thumbnails"> Show thumbnails</label>
                 <label class="flex items-center gap-2"><input type="checkbox" v-model="draft.sidebar"> Show desktop sidebar</label>
-                <p>Articles stay unread until you mark them read.</p>
+                <label class="flex items-center gap-2"><input type="checkbox" v-model="draft.markOnOpen"> Mark as read when the panel opens</label>
+                <label class="flex items-center gap-2"><input type="checkbox" v-model="draft.shortcuts"> Enable reading shortcuts</label>
             </template>
             <p v-if="error" role="alert">{{ error }}</p>
             <button :disabled="busy" class="bg-teal-800 text-white font-medium rounded-md min-h-11">{{ editing ? 'Save folder' : 'Save settings' }}</button>
@@ -70,9 +71,9 @@ const busy = ref(false);
 const index = computed(() => props.navigation.folders.findIndex(f => f.id === draft.value.id));
 const matches = computed(() => props.navigation.catalog.filter(f => f.name.toLowerCase().includes(filter.value.toLowerCase())));
 const layouts = ['card', 'grid', 'list', 'compact'];
-const names = {layout: 'Global layout', theme: 'Theme', size: 'Text size', density: 'Display density', order: 'Article order'};
+const names = {layout: 'Global layout', theme: 'Theme', size: 'Text size', density: 'Display density', order: 'Article order', readingWidth: 'Reading width', readingFont: 'Reading font'};
 const options = {layout: layouts, theme: ['system','light','dark'], size: ['small','normal','large'],
-    density: ['comfortable','dense'], order: ['newest','oldest']};
+    density: ['comfortable','dense'], order: ['newest','oldest'], readingWidth: ['narrow','standard','wide'], readingFont: ['sans','serif']};
 const zones = ['UTC', ...(Intl.supportedValuesOf?.('timeZone') || [])];
 const title = value => value[0].toUpperCase() + value.slice(1);
 

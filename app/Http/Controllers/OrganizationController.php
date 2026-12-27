@@ -17,6 +17,10 @@ final class OrganizationController
         $changes = $request->validate([
             'layout' => self::LAYOUT,
             'theme' => 'in:system,light,dark',
+            'readingWidth' => 'in:narrow,standard,wide',
+            'readingFont' => 'in:sans,serif',
+            'markOnOpen' => 'boolean',
+            'shortcuts' => 'boolean',
             'size' => 'in:small,normal,large',
             'density' => 'in:comfortable,dense',
             'order' => 'in:newest,oldest',
@@ -27,7 +31,7 @@ final class OrganizationController
             'override' => 'nullable|'.self::LAYOUT,
         ]);
         abort_unless($changes, 422);
-        foreach (['thumbnails', 'sidebar'] as $flag) {
+        foreach (['thumbnails', 'sidebar', 'markOnOpen', 'shortcuts'] as $flag) {
             if (isset($changes[$flag])) {
                 $changes[$flag] = (bool) $changes[$flag];
             }

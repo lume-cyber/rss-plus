@@ -7,11 +7,35 @@ use App\Config\ConfiguredFeedProvider;
 use App\Reading\LibrarySelection;
 use App\Reading\ReaderNavigation;
 use App\Reading\ReadingState;
-use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 final class ReadingController
 {
+    public function article(Request $request, ConfiguredFeedProvider $provider, string $kind, string $id): JsonResponse
+    {
+        $save = null;
+        if ($kind === 'saves') {
+            $save = DB::table('reader_saves')->where('reader_id', $request->user('reader')->getKey())
+                ->where('id', $id)->first(['post_id', 'excerpt']);
+            abort_unless($save, 404);
+        }
+        $post = DB::table('posts as p')->leftJoin('post_content as c', 'c.post_id', '=', 'p.id')
+            ->where('p.id', $save ? $save->post_id : $id)
+            ->first(['p.feed_id', 'p.description', 'c.body_text', 'c.source_kind', 'c.truncated']);
+        if (!$post || !$provider->getById($post->feed_id)) {
+            abort_unless($save, 404);
+            return response()->json(['text' => $save->excerpt, 'source' => 'snapshot', 'truncated' => false]);
+        }
+
+        return response()->json([
+            'text' => $post->body_text ?? $save->excerpt ?? $post->description,
+            'source' => $post->source_kind ?? ($save ? 'snapshot' : 'excerpt'),
+            'truncated' => (bool) $post->truncated,
+        ]);
+    }
+
     public function version(Request $request): JsonResponse
     {
         return response()->json([

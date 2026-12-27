@@ -62,7 +62,12 @@ class RssParser
                 continue;
             }
 
-            $posts[] = (new Post())->forceFill($postData);
+            $post = (new Post())->forceFill($postData);
+            $body = ReadingContent::extract($item, $isAtom);
+            if ($body && ($body->text !== $post->description || $body->truncated)) {
+                $post->readingContent = $body;
+            }
+            $posts[] = $post;
         }
 
         return $posts;

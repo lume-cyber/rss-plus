@@ -31,6 +31,10 @@ private copy when you use both collections and retain it through normal pruning.
 library guide](docs/PERSONAL-LIBRARY.md) for bulk marking, storage limits,
 synchronization and retention. The [personal sidebar](docs/PERSONAL-LIBRARY.md#folders-and-navigation) adds folders, unread counts, layout overrides, appearance settings and local-day filtering.
 
+Choose **Read here** to preview excerpts or read publisher-supplied feed
+text when signed in. See the [reading panel guide](docs/READING-PANEL.md)
+for keyboard commands, marking preferences, privacy and storage limits.
+
 ## v0.2.0 release candidate
 
 Use **Import OPML** in Manage feeds to preview and select subscriptions,
