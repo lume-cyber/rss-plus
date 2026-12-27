@@ -4,6 +4,7 @@ use App\Http\Controllers\FeedController;
 use App\Http\Controllers\PostViewController;
 use App\Http\Controllers\OpmlController;
 use App\Http\Controllers\ReaderSessionController;
+use App\Http\Controllers\ReadingController;
 use App\Http\Controllers\ThumbnailController;
 use App\Http\Middleware\ReaderAccess;
 use Illuminate\Support\Facades\Route;
@@ -27,8 +28,12 @@ Route::prefix('reader')->name('reader.')->group(function () {
         Route::get('/', [PostViewController::class, 'home'])->name('home');
         Route::get('t/{tag}', [PostViewController::class, 'tag'])->name('tag');
         Route::get('f/{feed}', [PostViewController::class, 'feed'])->whereNumber('feed')->name('feed');
+        Route::patch('posts/{id}/state', [ReadingController::class, 'change'])->whereNumber('id')->name('state');
+        Route::patch('saves/{id}', [ReadingController::class, 'change'])->whereNumber('id')->name('saved');
+        Route::post('mark-read', [ReadingController::class, 'bulk'])->middleware('throttle:12,1,reader-bulk:');
         Route::post('logout', [ReaderSessionController::class, 'logout']);
     });
+    Route::get('library/version', [ReadingController::class, 'version'])->middleware(ReaderAccess::class.':poll');
     Route::get('feed/{id}', [FeedController::class, 'get'])->whereNumber('id')
         ->middleware(ReaderAccess::class.':poll');
 });

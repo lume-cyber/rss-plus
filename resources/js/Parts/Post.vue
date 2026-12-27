@@ -16,7 +16,7 @@
                          :alt="post.title">
                 </a>
             </div>
-            <div v-if="formatGrid && !post.thumbnail">
+            <div v-if="formatGrid && !post.thumbnail && post.url">
               <a :href="post.url" target="_blank"
                  :title="post.title"
                  class="block overflow-hidden rounded-sm my-2 border dark:border-black">
@@ -31,7 +31,8 @@
 
             <div :class="{'whitespace-nowrap text-ellipsis overflow-hidden': formatCompact, 'flex-1 min-w-0': formatList}">
                 <h3 class="font-bold text-black dark:text-gray-300" :class="{'text-lg': formatCard, 'text-md': formatList, 'inline': formatCompact}">
-                    <a :href="post.url" target="_blank" class="hover:underline">{{ post.title }}</a>
+                    <a v-if="post.url" :href="post.url" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ post.title }}</a>
+                    <span v-else>{{ post.title }}</span>
                 </h3>
 
                 <p class="text-gray-600 dark:text-gray-400" :class="{'inline ml-2 text-sm': formatCompact}">

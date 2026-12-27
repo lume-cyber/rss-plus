@@ -71,6 +71,10 @@ DB::transaction(static function () use ($count, $now) {
 });
 printf("%d feeds, %d posts, %.2f MiB, PHP %s, SQLite %s\n", $count, DB::table('posts')->count(),
     filesize($db) / 1048576, PHP_VERSION, DB::selectOne('select sqlite_version() as v')->v);
+if (in_array('--library', $argv, true)) {
+    require __DIR__.'/library.php';
+    return;
+}
 DB::listen(static function (QueryExecuted $event) use (&$queries, &$postMs, &$sqlMs, &$select) {
     ++$queries;
     $sqlMs += $event->time;

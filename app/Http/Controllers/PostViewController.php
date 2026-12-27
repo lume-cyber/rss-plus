@@ -6,6 +6,7 @@ use App\Config\ConfiguredFeedList;
 use App\Config\ConfiguredFeedProvider;
 use App\Models\Reader;
 use App\Rss\PostProvider;
+use App\Reading\LibrarySelection;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -56,13 +57,17 @@ final class PostViewController
         $query = $request->query('query', '');
         $query = is_string($query) ? $query : '';
         $token = $request->query('cursor', '');
-        $result = $this->postProvider->paginate(
-            $postFeeds,
-            $additionalData,
-            $query,
-            $page,
-            is_string($token) ? $token : '',
-        );
+        $token = is_string($token) ? $token : '';
+        $workspace = $request->routeIs('reader.*');
+        if ($workspace) {
+            $view = $request->query('view', 'all');
+            abort_unless(in_array($view, LibrarySelection::VIEWS, true) && strlen($query) <= 2048, 422);
+            $scope = in_array($view, ['bookmarks', 'later'], true) ? $displayFeeds : $postFeeds;
+            $result = (new LibrarySelection($request->user('reader'), $scope, $additionalData, $view, $query))
+                ->page($page, $token);
+        } else {
+            $result = $this->postProvider->paginate($postFeeds, $additionalData, $query, $page, $token);
+        }
 
         $coreData = [
             "manageFeedsEnabled" => (bool) config("rssplus.admin.enabled"),
@@ -74,7 +79,6 @@ final class PostViewController
             'feed' => '',
         ];
 
-        $workspace = $request->routeIs('reader.*');
         if ($workspace) {
             $coreData['reader'] = [
                 'username' => $request->user('reader')->username,

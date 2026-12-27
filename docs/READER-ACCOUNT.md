@@ -4,7 +4,7 @@ The public reader remains the default. One optional local profile can sign
 in at `/reader/login` and use `/reader`. The profile has no administrative
 permissions. The separate HTTP Basic credentials for `/manage` do not sign
 anyone into the reader. This phase includes navigation and account access.
-Personal reading history, bookmarks and Read Later belong to a later phase.
+See the [Phase 3 library guide](PERSONAL-LIBRARY.md) for reading history, bookmarks and Read Later.
 
 ## Installation and safe setup
 

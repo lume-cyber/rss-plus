@@ -25,6 +25,12 @@ one local profile, a separate sign-in at `/reader/login` and an optional
 private-only mode. Follow the [installation, access and recovery guide](docs/READER-ACCOUNT.md)
 before changing visibility. The released 0.2.0 image does not enforce these settings.
 
+In the authenticated workspace, use All Articles, Today, Unread and
+Recently Read to browse your feeds. Bookmarks and Read Later share a
+private copy when you use both collections and retain it through normal pruning. See the [personal
+library guide](docs/PERSONAL-LIBRARY.md) for bulk marking, storage limits,
+synchronization and retention.
+
 ## v0.2.0 release candidate
 
 Use **Import OPML** in Manage feeds to preview and select subscriptions,

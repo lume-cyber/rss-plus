@@ -1,5 +1,5 @@
 <template>
-    <Link :data="search ? {query: search} : {}" :href="readerLinks.tag(tag)"
+    <Link :data="readerLinks.params(search)" :href="readerLinks.tag(tag)"
           class="inline-block">{{ tag }}</Link>
 </template>
 

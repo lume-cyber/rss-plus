@@ -18,8 +18,13 @@ final readonly class PostCursor
 
     public static function encode(Post $edge, int $snapshot, bool $backward, string $scope): string
     {
+        return self::encodeKey((int) $edge->published_at, $edge->id, $snapshot, $backward, $scope);
+    }
+
+    public static function encodeKey(int $time, int $id, int $snapshot, bool $backward, string $scope): string
+    {
         return Crypt::encryptString(json_encode([
-            $scope, (int) $edge->published_at, $edge->id, $snapshot, $backward,
+            $scope, $time, $id, $snapshot, $backward,
         ], JSON_THROW_ON_ERROR));
     }
 

@@ -77,6 +77,11 @@ independently of the workspace. A separate edge policy can protect the whole sit
 
 ## Data model proposal
 
+The [Phase 3 implementation](PERSONAL-LIBRARY.md) keys active saves by
+reader and retained post ID. Archived snapshots keep their independent IDs
+and never reconnect automatically to a new post. The profile revision
+synchronizes state. Folder and profile appearance tables remain future work.
+
 All tables are additive in the existing SQLite database. Use integer primary
 keys, UTC Unix seconds and explicit foreign keys. Nullable timestamps mean the
 action is inactive. Use transactions for related mutations. The following is

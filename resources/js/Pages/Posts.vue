@@ -12,6 +12,7 @@
                 </template>
                 <a v-else href="reader/login" class="py-3 font-medium text-teal-800 dark:text-teal-300 underline">Sign in</a>
             </div>
+            <slot name="navigation"/>
             <div class="md:hidden mb-2">
                 <button @click="mobileShowOptions = !mobileShowOptions"
                         class="border w-full rounded-sm py-1 px-3 hover:bg-gray-100 dark:hover:bg-gray-700 border-2 text-gray-600 dark:text-gray-400 dark:border-gray-600 gap-3 font-bold flex items-center">
@@ -23,8 +24,8 @@
             </div>
             <div class="md:shrink-0 md:max-w-xs min-w-0 wrap-anywhere w-full hidden md:block" :class="{'block!': mobileShowOptions}">
 
-                <div v-if="search || tag || feed || page !== 1" class="mb-8">
-                    <Link :href="reader ? 'reader' : './'" class="font-bold text-black dark:text-gray-400">&laquo; Back to home</Link>
+                <div v-if="!reader && (search || tag || feed || page !== 1)" class="mb-8">
+                    <Link href="./" class="font-bold text-black dark:text-gray-400">&laquo; Back to home</Link>
                 </div>
 
                 <div class="mb-8">
@@ -61,7 +62,7 @@
 
                 <div class="flex items-center flex-wrap gap-2 wrap-anywhere justify-between mb-2">
                     <h2 class="font-bold text-black dark:text-gray-400">
-                        <Link :href="reader ? 'reader' : './'">Posts</Link>
+                        <Link :href="reader ? 'reader' : './'">{{ library ? views[library.view] : 'Posts' }}</Link>
                         <span v-if="tag"> / #{{ tag }}</span>
                         <span v-if="feed && feeds.length === 1"> / <span :style="{ color: feeds[0].color}">{{ feeds[0].name }}</span></span>
                         <span v-if="search"> ?= {{ search }}</span>
@@ -72,8 +73,11 @@
                     </div>
                 </div>
 
-                <ArticleList :posts="posts" :format="postFormat" :search="search"/>
-                <ArticlePagination :path="pagePath" :page="page" :search="search" :previous="previous" :next="next"/>
+                <slot name="toolbar"/>
+                <ArticleList :posts="posts" :format="postFormat" :search="search">
+                    <template #actions="{post}"><slot name="actions" :post="post"/></template>
+                </ArticleList>
+                <ArticlePagination :view="library?.view" :path="pagePath" :page="page" :search="search" :previous="previous" :next="next"/>
 
             </div>
         </div>
@@ -81,6 +85,7 @@
 
 </template>
 <script>
+    import { views } from "../Parts/useLibrary";
     import { readerLinks } from "../Parts/readerLinks";
     import ArticleList from "../Parts/ArticleList.vue";
     import ArticlePagination from "../Parts/ArticlePagination.vue";
@@ -93,11 +98,12 @@
             return { readerLinks: this.links };
         },
         setup() {
-            return { links: readerLinks() };
+            return { links: readerLinks(), views };
         },
         components: {FormatSelector, Tag, Feed, ArticleList, ArticlePagination},
         props: {
             reader: Object,
+            library: Object,
             loginEnabled: Boolean,
             manageFeedsEnabled: Boolean,
             page: Number,
@@ -145,7 +151,7 @@
         methods: {
             submitSearch() {
                 this.$inertia.visit(this.pagePath, {
-                    data: {query: this.searchInputVal}
+                    data: this.links.params(this.searchInputVal)
                 });
             },
             updateFormat(postFormat) {

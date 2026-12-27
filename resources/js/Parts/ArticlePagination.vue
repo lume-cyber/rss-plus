@@ -12,9 +12,9 @@
 </template>
 
 <script setup>
-const props = defineProps({ path: String, search: String, page: Number, previous: String, next: String });
+const props = defineProps({ path: String, view: String, search: String, page: Number, previous: String, next: String });
 
 function params(page, cursor) {
-    return { page, ...(props.search && { query: props.search }), ...(cursor && { cursor }) };
+    return { page, ...(props.view && props.view !== 'all' && { view: props.view }), ...(props.search && { query: props.search }), ...(cursor && { cursor }) };
 }
 </script>

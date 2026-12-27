@@ -10,6 +10,10 @@ export function readerLinks() {
         return reader && new Map(feeds.map((feed, index) => [feed.url, reader.feedIds[index]]));
     });
     return {
+        params: search => {
+            const view = page.props.library?.view;
+            return { ...(view && view !== 'all' && {view}), ...(search && {query: search}) };
+        },
         feed: url => ids.value ? `reader/f/${ids.value.get(url)}` : `f/${encodeURIComponent(encodeURIComponent(url))}`,
         status: url => ids.value ? `reader/feed/${ids.value.get(url)}` : `feed?url=${encodeURIComponent(url)}`,
         tag: tag => `${ids.value ? 'reader/' : ''}t/${encodeURIComponent(tag.slice(1))}`,
