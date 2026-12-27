@@ -120,6 +120,18 @@ class ConfiguredFeedProvider
         return null;
     }
 
+    public function getById(int $id): ?ConfiguredFeed
+    {
+        foreach ($this->feeds as $feed) {
+            if ($feed->feed->id === $id) {
+                $this->updateLastAccessedForFeeds([$feed]);
+                return $feed;
+            }
+        }
+
+        return null;
+    }
+
     public function getAsList(string $feedUrl): ConfiguredFeedList
     {
         $feed = $this->get($feedUrl);

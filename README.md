@@ -18,6 +18,13 @@ An independently maintained fork of [DanB/RSS](https://codeberg.org/danb/rss).
 - Unique per-installation encryption keys.
 - Automated ARM64 builds and tests.
 
+## v0.3.0 development · Optional personal reader
+
+Public reading remains enabled by default. The development branch adds
+one local profile, a separate sign-in at `/reader/login` and an optional
+private-only mode. Follow the [installation, access and recovery guide](docs/READER-ACCOUNT.md)
+before changing visibility. The released 0.2.0 image does not enforce these settings.
+
 ## v0.2.0 release candidate
 
 Use **Import OPML** in Manage feeds to preview and select subscriptions,

@@ -44,6 +44,7 @@ echo 'Fresh installation and restart passed'
 # Use a local TLS edge with a disposable self-signed certificate and exact bridge trust.
 gateway=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$(compose ps -q rss-plus)")
 test -n "$gateway"
+export RSSPLUS_READER_ENABLED=true RSSPLUS_PUBLIC_READER_ENABLED=false
 export RSSPLUS_ADMIN_ENABLED=true RSSPLUS_ADMIN_ALLOW_HTTP=false RSSPLUS_TRUSTED_PROXIES="$gateway"
 password=$(openssl rand -hex 20)
 RSSPLUS_ADMIN_PASSWORD_HASH=$(printf %s "$password" | docker run --rm -i --network none --user www \
@@ -85,6 +86,36 @@ secure -u "admin:$password" -b cookies -H "X-XSRF-TOKEN: $xsrf" -H 'Accept: appl
     -F file=@test.opml -f "$admin/opml/preview" > preview.json
 python3 -c 'import json; assert json.load(open("preview.json"))["rows"][0]["status"]=="ready"'
 echo 'Verified TLS, proxy trust, HTTPS assets, CSRF preview and protected administration'
+
+# A real file must be unreachable even through Caddy's static file handling.
+app mkdir -p storage/app/public/thumbs/1
+app sh -c 'echo private > storage/app/public/thumbs/1/1.png'
+app test ! -e public/storage
+reader=https://localhost:15443
+test "$(secure -o /dev/null -w '%{http_code}' "$reader/reader/login")" = 200
+test "$(secure -o /dev/null -w '%{http_code}' "$reader/")" = 302
+test "$(secure -o /dev/null -w '%{http_code}' "$reader/storage/thumbs/1/1.png")" = 404
+test "$(secure -o /dev/null -w '%{http_code}' "$reader/feed")" = 404
+test "$(curl -s -o /dev/null -w '%{http_code}' "$base/reader/login")" = 403
+# Exercise a real browser-style session against the isolated CI SQLite file.
+reader_password=$(openssl rand -hex 20)
+printf %s "$reader_password" | app php85 -r '
+    $db = new PDO("sqlite:storage/database/database.sqlite");
+    $db->prepare("INSERT INTO readers(id,username,password_hash) VALUES(1,?,?)")
+       ->execute(["fixture", password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT)]);
+'
+reader_token() { python3 -c 'import json,sys;print(json.load(sys.stdin)["props"]["csrf"])'; }
+token=$(secure -f -c reader.cookies -H 'X-Inertia: true' "$reader/reader/login" | reader_token)
+login_code=$(printf 'username=fixture&password=%s&_token=%s' "$reader_password" "$token" |
+    secure -b reader.cookies -c reader.cookies --data-binary @- -o /dev/null -w '%{http_code}' "$reader/reader/login")
+test "$login_code" = 303
+token=$(secure -f -b reader.cookies -H 'X-Inertia: true' "$reader/reader" |
+    python3 -c 'import json,sys;p=json.load(sys.stdin);assert p["component"]=="Reader";print(p["props"]["reader"]["csrf"])')
+test "$(secure -b reader.cookies -o /dev/null -w '%{http_code}' "$admin")" = 401
+test "$(printf '_token=%s' "$token" | secure -b reader.cookies -c reader.cookies --data-binary @- -o /dev/null -w '%{http_code}' "$reader/reader/logout")" = 303
+test "$(secure -b reader.cookies -o /dev/null -w '%{http_code}' "$reader/reader")" = 302
+echo 'Reader login, admin isolation, logout and private thumbnails verified through TLS proxy'
+unset RSSPLUS_READER_ENABLED RSSPLUS_PUBLIC_READER_ENABLED
 docker rm -f "$project-proxy"
 unset RSSPLUS_ADMIN_ENABLED RSSPLUS_ADMIN_ALLOW_HTTP RSSPLUS_TRUSTED_PROXIES RSSPLUS_ADMIN_PASSWORD_HASH
 compose down

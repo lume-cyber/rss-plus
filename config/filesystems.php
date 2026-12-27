@@ -69,8 +69,7 @@ return [
     |
     */
 
-    'links' => [
-        public_path('storage') => storage_path('app/public'),
-    ],
+    // Thumbnails must always pass through the reader access policy.
+    'links' => [],
 
 ];

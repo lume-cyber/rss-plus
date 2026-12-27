@@ -37,12 +37,14 @@ independently of the workspace. A separate edge policy can protect the whole sit
 
 1. Default `RSSPLUS_READER_ENABLED=false`. No public registration, automatic
    account creation, enterprise identity, email or second database. When off,
-   private endpoints return 404 and the public interface has no sign-in prompt.
+   with public reading enabled, private endpoints return 404 and the public interface has no sign-in prompt.
    Default `RSSPLUS_PUBLIC_READER_ENABLED=true`. When false, guard /, /t,
    /f, /feed and batch status before catalogue access, polling or scheduling.
-   Redirect guest page requests to reader login when available, signed-in
-   visitors to /reader, and return 404 for public JSON and disabled pages
-   without a workspace. Keep login and management independently accessible.
+   Private-only mode implies an enabled workspace even if the separate
+   workspace flag is false. Redirect guest page requests to reader login,
+   signed-in visitors to /reader via login, and return 404 for public status.
+   Local profile setup and recovery remain available. See the
+   [Phase 2 account guide](READER-ACCOUNT.md). Keep login and management independently accessible.
    Static storage can bypass Laravel. Before allowing private-only mode,
    deny direct thumbnail paths at the web server, serve authorized media
    through a scoped route, and purge shared caches. Document that previously

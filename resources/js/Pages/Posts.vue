@@ -1,6 +1,17 @@
 <template>
     <div class="md:flex h-full min-h-0">
-        <div class="md:w-1/3 xl:w-1/4 md:flex md:justify-end md:border-r dark:border-black px-6 bg-gray-50 dark:bg-gray-800 md:px-12 md:overflow-auto py-3">
+        <div class="md:w-1/3 xl:w-1/4 md:flex md:flex-col md:items-end md:border-r dark:border-black px-6 bg-gray-50 dark:bg-gray-800 md:px-12 md:overflow-auto py-3">
+            <div v-if="reader || loginEnabled" class="mb-3 flex flex-wrap items-center gap-x-3 border-b dark:border-gray-600 md:max-w-xs">
+                <template v-if="reader">
+                    <h1 class="font-semibold text-teal-800 dark:text-teal-300">RSS+</h1>
+                    <span class="text-sm wrap-anywhere dark:text-gray-200" aria-label="Reader account">{{ reader.username }}</span>
+                    <form action="reader/logout" method="post">
+                        <input type="hidden" name="_token" :value="reader.csrf">
+                        <button class="min-h-11 font-medium text-sm text-teal-800 dark:text-teal-300 underline underline-offset-4">Sign out</button>
+                    </form>
+                </template>
+                <a v-else href="reader/login" class="py-3 font-medium text-teal-800 dark:text-teal-300 underline">Sign in</a>
+            </div>
             <div class="md:hidden mb-2">
                 <button @click="mobileShowOptions = !mobileShowOptions"
                         class="border w-full rounded-sm py-1 px-3 hover:bg-gray-100 dark:hover:bg-gray-700 border-2 text-gray-600 dark:text-gray-400 dark:border-gray-600 gap-3 font-bold flex items-center">
@@ -10,10 +21,10 @@
                     Toggle filters & options
                 </button>
             </div>
-            <div class="md:max-w-xs min-w-0 wrap-anywhere w-full hidden md:block" :class="{'block!': mobileShowOptions}">
+            <div class="md:shrink-0 md:max-w-xs min-w-0 wrap-anywhere w-full hidden md:block" :class="{'block!': mobileShowOptions}">
 
                 <div v-if="search || tag || feed || page !== 1" class="mb-8">
-                    <Link href="./" class="font-bold text-black dark:text-gray-400">&laquo; Back to home</Link>
+                    <Link :href="reader ? 'reader' : './'" class="font-bold text-black dark:text-gray-400">&laquo; Back to home</Link>
                 </div>
 
                 <div class="mb-8">
@@ -36,7 +47,7 @@
 
                 <div class="mb-8">
                     <h2 class="font-bold dark:text-gray-400">Feeds</h2>
-                    <a v-if="manageFeedsEnabled" href="manage/feeds" class="block text-blue-600 dark:text-blue-400 font-medium py-2">Manage feeds</a>
+                    <a v-if="manageFeedsEnabled && !reader" href="manage/feeds" class="block text-blue-600 dark:text-blue-400 font-medium py-2">Manage feeds</a>
                     <template v-for="feed in feeds" :key="feed.url">
                         <Feed :feed="feed" :search="search"/>
                         <hr class="last:hidden dark:border-gray-700">
@@ -50,7 +61,7 @@
 
                 <div class="flex items-center flex-wrap gap-2 wrap-anywhere justify-between mb-2">
                     <h2 class="font-bold text-black dark:text-gray-400">
-                        <Link href="./">Posts</Link>
+                        <Link :href="reader ? 'reader' : './'">Posts</Link>
                         <span v-if="tag"> / #{{ tag }}</span>
                         <span v-if="feed && feeds.length === 1"> / <span :style="{ color: feeds[0].color}">{{ feeds[0].name }}</span></span>
                         <span v-if="search"> ?= {{ search }}</span>
@@ -70,6 +81,7 @@
 
 </template>
 <script>
+    import { readerLinks } from "../Parts/readerLinks";
     import ArticleList from "../Parts/ArticleList.vue";
     import ArticlePagination from "../Parts/ArticlePagination.vue";
     import Feed from "../Parts/Feed.vue";
@@ -77,8 +89,16 @@
     import FormatSelector from "../Parts/FormatSelector.vue";
 
     export default {
+        provide() {
+            return { readerLinks: this.links };
+        },
+        setup() {
+            return { links: readerLinks() };
+        },
         components: {FormatSelector, Tag, Feed, ArticleList, ArticlePagination},
         props: {
+            reader: Object,
+            loginEnabled: Boolean,
             manageFeedsEnabled: Boolean,
             page: Number,
             previous: String,
@@ -131,7 +151,11 @@
             updateFormat(postFormat) {
                 this.postFormat = postFormat;
                 try {
-                    window.localStorage.setItem('post-format', postFormat);
+                    if (this.reader) {
+                        window.sessionStorage.setItem('rssplus-reader-format', postFormat);
+                    } else {
+                        window.localStorage.setItem('post-format', postFormat);
+                    }
                 } catch {
                     // Storage can be disabled by the browser.
                 }
@@ -139,7 +163,8 @@
         },
         mounted() {
             try {
-                const format = window.localStorage.getItem('post-format');
+                const workspace = this.reader && window.sessionStorage.getItem('rssplus-reader-format');
+                const format = workspace || window.localStorage.getItem('post-format');
                 if (['card', 'grid', 'list', 'compact'].includes(format)) {
                     this.postFormat = format;
                 }

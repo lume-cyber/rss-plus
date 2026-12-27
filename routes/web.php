@@ -3,13 +3,35 @@
 use App\Http\Controllers\FeedController;
 use App\Http\Controllers\PostViewController;
 use App\Http\Controllers\OpmlController;
+use App\Http\Controllers\ReaderSessionController;
+use App\Http\Controllers\ThumbnailController;
+use App\Http\Middleware\ReaderAccess;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [PostViewController::class, 'home']);
-Route::get('/t/{tag}', [PostViewController::class, 'tag']);
-Route::get('/f/{feed}', [PostViewController::class, 'feed']);
+Route::middleware(ReaderAccess::class.':public')->group(function () {
+    Route::get('/', [PostViewController::class, 'home']);
+    Route::get('/t/{tag}', [PostViewController::class, 'tag']);
+    Route::get('/f/{feed}', [PostViewController::class, 'feed']);
+});
+Route::get('/feed', [FeedController::class, 'get'])->middleware(ReaderAccess::class.':status');
+Route::get('/storage/thumbs/{feed}/{file}', ThumbnailController::class)
+    ->whereNumber('feed')->where('file', '[0-9]+\.(png|jpg|jpeg|webp|gif)')
+    ->middleware(ReaderAccess::class.':thumbnail');
 
-Route::get('/feed', [FeedController::class, 'get']);
+Route::prefix('reader')->name('reader.')->group(function () {
+    Route::middleware(ReaderAccess::class.':login')->group(function () {
+        Route::get('login', [ReaderSessionController::class, 'show'])->name('login');
+        Route::post('login', [ReaderSessionController::class, 'login']);
+    });
+    Route::middleware(ReaderAccess::class.':workspace')->group(function () {
+        Route::get('/', [PostViewController::class, 'home'])->name('home');
+        Route::get('t/{tag}', [PostViewController::class, 'tag'])->name('tag');
+        Route::get('f/{feed}', [PostViewController::class, 'feed'])->whereNumber('feed')->name('feed');
+        Route::post('logout', [ReaderSessionController::class, 'logout']);
+    });
+    Route::get('feed/{id}', [FeedController::class, 'get'])->whereNumber('id')
+        ->middleware(ReaderAccess::class.':poll');
+});
 
 Route::middleware([
     'throttle:30,1',
