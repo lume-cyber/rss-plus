@@ -5,7 +5,7 @@ cd /app || exit
 
 # Prepare persistent storage
 mkdir -p /app/storage/database
-mkdir -p /app/storage/app
+mkdir -p /app/storage/app/public /app/storage/logs
 touch /app/storage/database/database.sqlite
 touch /app/storage/feeds.txt
 mkdir -p /app/storage/framework/cache
@@ -33,6 +33,8 @@ fi
 
 export APP_KEY
 
+# A restarted container may still have the previous environment cached.
+php85 artisan config:clear
 php85 artisan storage:link
 php85 artisan migrate --force
 php85 artisan config:cache

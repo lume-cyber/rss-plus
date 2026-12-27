@@ -18,23 +18,73 @@ An independently maintained fork of [DanB/RSS](https://codeberg.org/danb/rss).
 - Unique per-installation encryption keys.
 - Automated ARM64 builds and tests.
 
+## v0.2.0 release candidate
+
+Use **Import OPML** in Manage feeds to preview and select subscriptions,
+or **Export OPML** to download your list. See [OPML limits, categories
+and RSS+ settings](docs/OPML.md).
+
+RSS+ now checks new GUIDs for duplicate articles within each subscription.
+Run `php artisan rss:audit-duplicates` to report existing candidates without
+changing them. See [matching rules and limitations](docs/DEDUPLICATION.md).
+
+RSS+ records refresh failures and shows retry times in
+Manage feeds. Cached articles remain readable after failures, subject to
+normal retention. Retries start at 15 minutes and double up to 24 hours.
+A successful fetch clears the failure count. Scheduled checks run every
+five minutes, so the actual retry may occur after the displayed time.
+
+Only public HTTP and HTTPS destinations are supported. Private-network
+subscriptions, unsafe redirects and XML document types are blocked.
+Review the [outbound request policy and compatibility notes](docs/FETCHING.md)
+before upgrading.
+
+Feed downloads default to 8 MiB each. For larger subscriptions, set
+RSSPLUS_FEED_MAX_BYTES in .env.rssplus to a positive byte count. Raising
+this limit increases memory use during XML parsing. Daily pruning now
+processes expired posts in batches of 250.
+
+Upgrading from v0.1.0 adds feed health, a post index and timestamp fields.
+Read [upgrade and rollback](docs/UPGRADE.md) before changing the image.
+See [changes](CHANGELOG.md) and the [security policy](SECURITY.md).
+
+GitHub Actions builds and tests ARM64 images on branch pushes and pull
+requests. Only release tags can publish an image.
+
 ## Requirements
 
 - 64-bit ARM Linux (aarch64).
-- Docker Engine and Docker Compose.
+- Docker Engine and the Compose v2 plugin with up --wait and config --format json.
 - Git and an available TCP port.
 
-Tested on Raspberry Pi 4 with DietPi and Debian 12.
+The target is a Raspberry Pi 4 or similar ARM64 system with DietPi or Debian.
 
 No host installation of PHP, Node.js, SQLite or a web server is required.
 
-## Installation
+## Fresh installation
 
-    git clone --branch rssplus-v0.1.0 --depth 1 https://github.com/lume-cyber/rss-plus.git
+The v0.2.0 tag and image are release targets. Wait for publication before
+using these commands. For an existing installation follow the upgrade guide.
+Use a Docker-authorized account and a private directory. Verify the host
+reports aarch64 and that Docker Compose is available.
+
+    uname -m
+    docker compose version
+    git clone --branch rssplus-v0.2.0 --depth 1 https://github.com/lume-cyber/rss-plus.git
     cd rss-plus
     ./install.sh
 
-Choose an available port and optionally configure an administrator password.
+Choose a free port. The interactive installer offers a local administrator
+password of at least 12 characters. Non-interactive setup leaves management
+disabled by default. The installer retains an existing .env.rssplus, including
+any pinned image. Confirm startup and substitute your chosen port below.
+
+    docker compose --env-file .env.rssplus ps
+    curl -fsS -o /dev/null http://127.0.0.1:5280/up
+
+The default ./data bind mount persists the database, feeds.txt, thumbnails
+and app/.rssplus-app-key. Keep this directory on local storage. Never share
+it between running instances or bake it into an image.
 
 ## Access
 
@@ -60,8 +110,10 @@ Defaults:
 - 30-day article retention.
 - Automatic container restart.
 
-For LAN reader access, set RSSPLUS_BIND_IP to your server's LAN IP
-and set RSSPLUS_ADMIN_ALLOW_HTTP=false before recreating the container.
+For Caddy keep the backend on loopback, set RSSPLUS_ADMIN_ALLOW_HTTP=false
+and list only exact proxy addresses in RSSPLUS_TRUSTED_PROXIES.
+See the [DietPi plan](docs/UPGRADE.md) for proxy checks. Do not expose
+a backend that trusts forwarded headers directly to the LAN.
 
 Administration over a network requires HTTPS with correctly configured
 trusted proxies, or a localhost-only installation accessed via SSH.
@@ -83,25 +135,22 @@ Start:
 
     docker compose --env-file .env.rssplus up -d
 
-Back up the data directory and .env.rssplus securely while the
-container is stopped.
-
-To upgrade, first back up your data and change RSSPLUS_IMAGE to the
-desired published release version. Then run:
-
-    docker compose --env-file .env.rssplus pull
-    docker compose --env-file .env.rssplus up -d --wait
-
-Do not delete the data directory to retain your feeds, database,
-thumbnails and installation encryption key.
+Use the [cold backup and recovery procedure](docs/UPGRADE.md) before
+upgrades. OPML exports contain subscription metadata only.
 
 ## Known limitations
 
-- Single administrator, no multi-user accounts.
-- Feed validation and error reporting need improvement.
-- Duplicate articles may appear.
-- No OPML import or export yet.
-- ARM64 is the initial release architecture.
+- A single administrator manages subscriptions. Reader access is public to
+  anyone who can reach the service, including access to subscription URLs.
+- Only public HTTP(S) feeds are supported. Some XML and image formats are
+  rejected. DNS delay may exceed the HTTP budget. See [fetch policy](docs/FETCHING.md).
+- Existing duplicates remain. Undated entries with different identifiers
+  stay separate. See [matching rules](docs/DEDUPLICATION.md).
+- OPML import flattens folders and accepts up to 500 subscriptions per file.
+- One queue worker limits concurrency. Large imports and thumbnail jobs can
+  delay updates. Initial checks start up to ten new feeds per automatic pass.
+- ARM64 is the release target. A CPU quota limits compute, not memory or
+  disk use. Monitor SQLite growth, backups, logs and thumbnail storage.
 
 ## Attribution and license
 

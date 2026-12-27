@@ -19,3 +19,13 @@
 /.env.rssplus
 
 /.env.rssplus.*
+
+/.qa
+/.env.*
+/public/hot
+/public/build
+/storage/feeds.txt*
+/storage/inertia-devtools
+/storage/*.key
+/.phpunit*
+/backups

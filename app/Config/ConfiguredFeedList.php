@@ -38,9 +38,14 @@ class ConfiguredFeedList implements IteratorAggregate, JsonSerializable
     public function reloadOutdatedFeeds(): int
     {
         $refreshCount = 0;
+        $initial = 0;
 
         foreach ($this->feeds as $feed) {
             if ($feed->isOutdated()) {
+                // Bound cold starts after a bulk import. Regular refreshes and retries stay due.
+                if (!$feed->feed->last_fetched_at && !$feed->feed->last_attempted_at && ++$initial > 10) {
+                    continue;
+                }
                 $feed->startReloading();
                 $refreshCount++;
             }

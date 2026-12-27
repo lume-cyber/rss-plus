@@ -49,6 +49,9 @@ class FeedConfigStore
 
             $current = $this->contents();
             $updated = $callback($current);
+            if ($updated === $current) {
+                return;
+            }
 
             $temporary = tempnam(dirname($path), '.feeds-');
 

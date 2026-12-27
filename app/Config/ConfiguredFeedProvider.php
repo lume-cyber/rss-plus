@@ -40,14 +40,7 @@ class ConfiguredFeedProvider
         $feeds = Feed::query()->whereIn('url', $feedUrls)->get()->keyBy('url');
 
         foreach ($feedUrls as $feedUrl) {
-            $feed = $feeds->get($feedUrl);
-            if (!$feed) {
-                $feed = new Feed()->newQuery()->forceCreate([
-                    'url' => $feedUrl,
-                    'last_fetched_at' => 0,
-                    'last_accessed_at' => 0,
-                ]);
-            }
+            $feed = $feeds->get($feedUrl) ?? Feed::forSubscription($feedUrl);
 
             $configured = new ConfiguredFeed(
                 $feed,

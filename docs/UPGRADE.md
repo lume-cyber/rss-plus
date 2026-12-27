@@ -1,0 +1,145 @@
+# RSS+ v0.2.0 upgrade and rollback
+
+Use this plan only after release approval and publication. It targets the
+DietPi checkout at `/opt/rss-plus-secure`. It assumes Compose service
+`rss-plus`, an existing private Caddy edge and one local storage bind
+mount. These are planning assumptions. The live host, Caddyfile and
+production storage were not inspected. Stop if the service, project name,
+paths or ownership differ. Do not change other services or the shared
+proxy as part of this procedure.
+
+## 1. Inventory and stage without downtime
+
+Use the installation owner's Docker-authorized account. Do not run this
+procedure from a development checkout. In one Bash session, use the same
+Compose project name, overrides and environment file as the existing
+service. The examples assume no extra overrides. Avoid printing the full
+resolved environment, which includes the password hash.
+
+    set -euo pipefail
+    umask 077
+    cd /opt/rss-plus-secure
+    dc() { docker compose --env-file .env.rssplus "$@"; }
+    uname -m
+    dc config --quiet
+    dc ps rss-plus
+    id_before=$(dc ps -q rss-plus)
+    test -n "$id_before"
+    test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/storage"}}{{.Type}}{{end}}{{end}}' "$id_before")" = bind
+    old_image=$(docker inspect --format '{{.Image}}' "$id_before")
+    data=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/storage"}}{{.Source}}{{end}}{{end}}' "$id_before")
+    test -n "$data"
+    test -d "$data"
+    df -h "$data" "$HOME"
+    docker image inspect "$old_image" --format '{{.Architecture}} {{.Id}}'
+
+Confirm the mount is a bind directory on local storage, with space for a
+cold backup, a restored copy, both images and SQLite temporary files.
+Keep the old image available. Record the old image reference and digest,
+published loopback port, project and network names, external hostname,
+retention, thumbnail setting and current health. Check pending jobs and
+allow the worker to drain. Capture article, subscription and thumbnail
+counts privately. Save an OPML export only if supported by the old version.
+
+Review the installed Compose file against the release version. Stage the
+reviewed file outside the live directory. Preserve custom mounts, network,
+CPU, service name, port and Caddy integration. The new feed limit defaults
+to 8388608 bytes even if the previous Compose file omits the variable.
+Ensure no exported shell variable overrides the chosen image or data path.
+Stage the approved image by digest and verify linux/arm64. For example,
+after setting NEW_IMAGE to the published, verified image reference:
+
+    docker pull "${NEW_IMAGE:?Set the approved image digest}"
+    docker image inspect "$NEW_IMAGE" --format '{{.Os}}/{{.Architecture}} {{.Id}}'
+
+## 2. Cold backup and rehearsal
+
+Schedule a maintenance window and stop RSS+ alone. Keep the Caddy service
+running. Use a private backup directory outside the checkout and storage
+mount. Preserve any external APP_KEY separately in its secret store. Do
+not generate a replacement key. If a command fails, keep the old configuration
+and data together and investigate before proceeding.
+
+    backup=$(mktemp -d "$HOME/rssplus-backup.XXXXXXXX")
+    cp -p .env.rssplus compose.yml "$backup/"
+    printf '%s\n' "$old_image" > "$backup/image-id"
+    dc stop -t 90 rss-plus
+    test "$(docker inspect -f '{{.State.Running}}' "$id_before")" = false
+    docker run --rm --network none --user www --entrypoint tar \
+      --mount "type=bind,src=$data,dst=/snapshot,readonly" \
+      "$old_image" -C /snapshot -cf - . > "$backup/storage.tar"
+    (cd "$backup" && sha256sum storage.tar .env.rssplus compose.yml image-id > SHA256SUMS && sha256sum -c SHA256SUMS)
+    tar -tf "$backup/storage.tar" | grep -E '^\./(feeds.txt|database/database.sqlite|app/\.rssplus-app-key)$'
+
+Verify all three entries and the expected app/public/thumbs files when
+present. Include the whole directory so SQLite sidecars, jobs, cache locks,
+feed settings and key stay together. Save any custom Compose overrides and
+approved proxy configuration separately. Keep an encrypted off-device copy.
+Do not start an isolated replica with production feeds on a live network.
+
+Rehearse extraction into a new private directory. Check SQLite offline
+using the prior image and a read-only mount. The extracted files belong
+to the operator, so the verifier uses that same numeric identity.
+
+    restored=$(mktemp -d "$HOME/rssplus-restore.XXXXXXXX")
+    tar -xf "$backup/storage.tar" -C "$restored"
+    test -s "$restored/app/.rssplus-app-key"
+    test -f "$restored/feeds.txt"
+    docker run --rm --network none --user "$(id -u):$(id -g)" --entrypoint php85 \
+      --mount "type=bind,src=$restored,dst=/restore,readonly" "$old_image" \
+      -r '$db=new PDO("sqlite:/restore/database/database.sqlite");
+          exit($db->query("PRAGMA integrity_check")->fetchColumn()==="ok"
+              && !$db->query("PRAGMA foreign_key_check")->fetch() ? 0 : 1);'
+
+## 3. Upgrade and validate
+
+1. Keep the original data path. Set RSSPLUS_IMAGE in .env.rssplus to the
+   approved digest. Apply only the reviewed Compose differences. Preserve
+   the password hash with single quotes, trusted proxy addresses, localhost
+   binding and RSSPLUS_ADMIN_ALLOW_HTTP=false for the HTTPS setup.
+2. Check `dc config --quiet` and `dc config --images`. Run
+   `dc up -d --no-deps --wait --wait-timeout 180 rss-plus`.
+   Startup adds feed health fields, a feed and publication index, and two
+   timestamp fields. Existing posts are not deduplicated or rewritten.
+3. Verify `dc ps rss-plus` and
+   `dc exec -T --user www rss-plus php85 artisan migrate:status`.
+   All seven migrations should be applied. Repeat the SQLite checks
+   inside the running container against /app/storage/database/database.sqlite.
+   Compare counts, key fingerprint and representative thumbnails with the
+   snapshot. Do not print the key. Check for failed jobs and worker restarts.
+4. Check the existing Caddy hostname with certificate verification enabled.
+   Expect /up and the reader to return 200. When admin is enabled expect
+   401 from /manage/feeds without credentials, 200 after login and 403
+   from direct backend HTTP. Verify HTTPS assets, a CSRF-protected action,
+   a normal public feed refresh and no repeated duplicate articles.
+   Caddy must forward the original host and HTTPS scheme. Laravel trusts
+   exact IPs in RSSPLUS_TRUSTED_PROXIES, typically the Docker bridge gateway
+   for a host proxy. Verify this address after any network recreation.
+   Never substitute a wildcard or expose the backend to fix a 403.
+5. Observe a scheduler pass and the next configured refresh interval.
+   Check CPU, memory, disk and queue depth. Keep the backup and prior
+   image until the acceptance window closes. Avoid editing subscriptions
+   during validation so rollback does not lose changes.
+
+## 4. Roll back if acceptance fails
+
+Stop on migration or integrity errors, key mismatch, missing content,
+persistent queue failures or an authentication regression. Do not run
+migrate:fresh, delete volumes or point the old image at the upgraded
+database. A rollback discards changes made since the cold backup.
+
+    dc stop -t 90 rss-plus
+    (cd "$backup" && sha256sum -c SHA256SUMS)
+    cp -p "$backup/compose.yml" "$backup/.env.rssplus" .
+    docker image inspect "$old_image" --format '{{.Id}}'
+
+Restore the original overrides too. Keep the upgraded directory intact
+for diagnosis. Choose a durable, empty restore path under the installation
+owner's control. Extract the verified archive there as in step 2 and
+repeat the integrity checks. Set RSSPLUS_DATA_DIR in the restored
+.env.rssplus to that absolute path. Verify the old image reference resolves
+to the saved image ID, and use the original Compose project and network.
+Run `dc config --quiet` then
+`dc up -d --no-deps --pull never --wait --wait-timeout 180 rss-plus`.
+Confirm the mounted path, key, content, HTTPS and worker health again.
+Retain both copies until the incident is resolved.

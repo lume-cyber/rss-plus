@@ -73,6 +73,19 @@ else
 fi
 
 docker compose --env-file "$CONFIG" config --quiet
+# Evaluate the effective values, including overrides from the caller's shell.
+docker compose --env-file "$CONFIG" config --format json | docker run --rm -i \
+    --user www --network none --entrypoint php85 "$(docker compose --env-file "$CONFIG" config --images)" \
+    -r '
+        $service = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR)["services"]["rss-plus"];
+        $env = $service["environment"];
+        if (filter_var($env["RSSPLUS_ADMIN_ENABLED"], FILTER_VALIDATE_BOOL)
+            && filter_var($env["RSSPLUS_ADMIN_ALLOW_HTTP"], FILTER_VALIDATE_BOOL)
+            && !in_array($service["ports"][0]["host_ip"] ?? "", ["127.0.0.1", "::1"], true)) {
+            fwrite(STDERR, "HTTP administration requires loopback binding. Use HTTPS for network access.\n");
+            exit(1);
+        }
+    '
 docker compose --env-file "$CONFIG" up -d --wait --wait-timeout 180
 
 echo "RSS+ is running."

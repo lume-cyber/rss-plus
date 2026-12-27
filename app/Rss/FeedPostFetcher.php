@@ -4,26 +4,41 @@ namespace App\Rss;
 
 use App\Models\Feed;
 use App\Models\Post;
-use Illuminate\Support\Facades\Http;
+use App\Rss\Http\PublicHttpClient;
+use UnexpectedValueException;
 
 class FeedPostFetcher
 {
     public function __construct(
-        protected RssParser $rssParser
+        private RssParser $rssParser,
+        private PublicHttpClient $client,
     ) {
     }
 
     /**
      * @return Post[]
+     * @throws FeedFetchException
      */
     public function fetchForFeed(Feed $feed): array
     {
-        $feedResponse = Http::timeout(10)->withUserAgent('rss/4.5.6')->get($feed->url);
-        if (!$feedResponse->successful()) {
-            return [];
+        $limit = max(1, (int) config('app.feed_max_bytes'));
+        $response = $this->client->get($feed->url, $limit);
+        if (!$response->successful()) {
+            throw new FeedFetchException(
+                'http',
+                'Feed returned HTTP ' . $response->status(),
+                $response->status()
+            );
         }
 
-        $rssData = trim($feedResponse->body());
-        return $this->rssParser->rssDataToPosts($rssData);
+        try {
+            return $this->rssParser->parseRssDataToPosts($response->body());
+        } catch (UnexpectedValueException $e) {
+            throw new FeedFetchException(
+                'invalid_feed',
+                $e->getMessage(),
+                $response->status()
+            );
+        }
     }
 }

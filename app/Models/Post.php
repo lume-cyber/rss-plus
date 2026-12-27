@@ -13,7 +13,9 @@ use Illuminate\Support\Carbon;
  * @property string $title
  * @property string $description
  * @property string $thumbnail
- * @property string $published_at
+ * @property int|null $published_at
+ * @property int|null $first_seen_at
+ * @property bool $published_at_is_estimated
  * @property string $guid
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -21,6 +23,8 @@ use Illuminate\Support\Carbon;
 class Post extends Model
 {
     use HasFactory;
+
+    protected $casts = ['published_at_is_estimated' => 'boolean'];
 
     protected $fillable = ['url', 'title', 'description', 'published_at', 'guid'];
     protected $hidden = ['id', 'feed_id', 'guid', 'created_at', 'updated_at'];

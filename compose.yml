@@ -1,6 +1,6 @@
 services:
   rss-plus:
-    image: ${RSSPLUS_IMAGE:-ghcr.io/lume-cyber/rss-plus:0.1.0}
+    image: ${RSSPLUS_IMAGE:-ghcr.io/lume-cyber/rss-plus:0.2.0}
     restart: unless-stopped
     cpus: "${RSSPLUS_CPUS:-1.0}"
 
@@ -10,6 +10,7 @@ services:
     environment:
       APP_NAME: "RSS+"
       APP_CONFIG_FILE: /app/storage/feeds.txt
+      RSSPLUS_FEED_MAX_BYTES: "${RSSPLUS_FEED_MAX_BYTES:-8388608}"
       APP_FEED_UPDATE_FREQUENCY: "${RSSPLUS_UPDATE_MINUTES:-60}"
       APP_PRUNE_POSTS_AFTER_DAYS: "${RSSPLUS_RETENTION_DAYS:-30}"
       APP_LOAD_POST_THUMBNAILS: "${RSSPLUS_THUMBNAILS:-true}"

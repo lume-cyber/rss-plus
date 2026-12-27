@@ -5,7 +5,7 @@ COPY --exclude=docker/ . /app
 WORKDIR /app
 RUN npm ci && npm run build
 
-# Composer dependancies build
+# Composer dependencies build
 FROM --platform=$BUILDPLATFORM docker.io/library/composer:2
 COPY --exclude=docker/ . /app
 WORKDIR /app
@@ -43,8 +43,9 @@ COPY --from=1 /app/vendor /app/vendor
 # Then setup crontab
 # Then run any app-side commands
 RUN set -xe && \
-        apk add --no-cache supervisor caddy \
-                php85 php85-common php85-curl php85-dom php85-fileinfo php85-fpm \
+    apk upgrade --no-cache && \
+    apk add --no-cache supervisor caddy \
+                php85 php85-common php85-ctype php85-pcntl php85-curl php85-dom php85-fileinfo php85-fpm \
                 php85-mbstring php85-openssl php85-pdo php85-pdo_sqlite  \
                 php85-session  php85-simplexml  php85-sqlite3 php85-tokenizer php85-xml && \
     cp docker/.env.container /app/.env && \
@@ -58,5 +59,5 @@ RUN set -xe && \
 EXPOSE 80/tcp
 ENV SERVER_PORT=80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
-  CMD wget -qO- http://localhost:80/ > /dev/null 2>&1 || exit 1
+  CMD wget -qO- http://127.0.0.1:${SERVER_PORT:-80}/up > /dev/null 2>&1 || exit 1
 CMD ["/app/docker/run.sh"]

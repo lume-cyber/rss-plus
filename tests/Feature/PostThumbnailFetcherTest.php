@@ -28,7 +28,7 @@ END),
         ]);
         $post = Post::factory()->create(['url' => 'http://example.com/cats']);
 
-        $fetcher = new PostThumbnailFetcher();
+        $fetcher = app(PostThumbnailFetcher::class);
         $result = $fetcher->fetchAndStoreForPost($post);
 
         $this->assertTrue($result);
@@ -59,7 +59,7 @@ END),
         ]);
         $post = Post::factory()->create(['url' => 'http://example.com/cats']);
 
-        $fetcher = new PostThumbnailFetcher();
+        $fetcher = app(PostThumbnailFetcher::class);
         $result = $fetcher->fetchAndStoreForPost($post);
         $this->assertTrue($result);
 
