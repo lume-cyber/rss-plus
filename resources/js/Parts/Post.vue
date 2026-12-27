@@ -6,8 +6,8 @@
 
         <ArticleMeta :post="post" :search="search"/>
 
-        <div :class="{'flex items-center gap-5': formatList && post.thumbnail}">
-            <div v-if="post.thumbnail && !formatCompact" :class="{'w-32': formatList}">
+        <div :class="{'flex items-center gap-5': showImages && formatList && post.thumbnail}">
+            <div v-if="showImages && post.thumbnail && !formatCompact" :class="{'w-32': formatList}">
                 <a :href="post.url" target="_blank" class="block overflow-hidden rounded-sm my-2 border dark:border-black">
                     <img :src="`storage/${post.thumbnail}`"
                          loading="lazy"
@@ -16,7 +16,7 @@
                          :alt="post.title">
                 </a>
             </div>
-            <div v-if="formatGrid && !post.thumbnail && post.url">
+            <div v-if="showImages && formatGrid && !post.thumbnail && post.url">
               <a :href="post.url" target="_blank"
                  :title="post.title"
                  class="block overflow-hidden rounded-sm my-2 border dark:border-black">
@@ -57,6 +57,9 @@ export default {
         }
     },
     computed: {
+        showImages() {
+            return this.$page.props.navigation?.preferences.thumbnails ?? true;
+        },
         formatCard() {
             return this.format === 'card' || this.format === 'grid';
         },

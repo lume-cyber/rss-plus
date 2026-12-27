@@ -17,7 +17,7 @@ export function useLibrary() {
         clearTimeout(refresh);
         refresh = setTimeout(() => {
             if (!lifetime.signal.aborted && !pending.value.size) {
-                router.reload({ only: ['posts', 'library', 'previous', 'next'] });
+                router.reload({ only: ['posts', 'library', 'navigation', 'feeds', 'reader', 'previous', 'next'] });
             }
         }, 70);
     }
@@ -33,6 +33,10 @@ export function useLibrary() {
             window.location.replace(new URL('reader/login', document.baseURI));
         }
         if (response.status === 409) throw new Error('Selection changed or expired. Review the refreshed list and try again.');
+        if (response.status === 422) {
+            const result = await response.json();
+            throw new Error(result.message || 'Check your settings.');
+        }
         if (!response.ok) throw new Error('Could not save this change. Refresh and try again.');
         return response.json();
     }
@@ -41,8 +45,8 @@ export function useLibrary() {
         if (checking || document.hidden || pending.value.size || !page.props.reader) return;
         checking = true;
         try {
-            const { version } = await request('library/version');
-            if (version !== page.props.library.version) reload();
+            const { version, day } = await request('library/version');
+            if (version !== page.props.library.version || day !== page.props.navigation.day) reload();
         } catch {
             // Retry on focus or the next visible interval.
         } finally {
@@ -69,6 +73,24 @@ export function useLibrary() {
         }
     }
 
+    async function organize(path, data, method = 'PATCH') {
+        try {
+            const result = await request(path, method, data);
+            channel?.postMessage('changed');
+            if (method === 'DELETE' && path === 'folders/' + page.props.folder) {
+                router.visit(new URL('reader', document.baseURI).href);
+            } else {
+                reload();
+            }
+            return result;
+        } catch (error) {
+            notice.value = error.message;
+            clearTimeout(dismiss);
+            dismiss = setTimeout(() => notice.value = '', 8000);
+            return null;
+        }
+    }
+
     function toggle(post, flag) {
         const value = !post.state[flag];
         const lastSave = !value && ((flag === 'bookmarked' && !post.state.later) ||
@@ -85,7 +107,9 @@ export function useLibrary() {
 
     function markAll() {
         const { library, feed, feeds, tag, search } = page.props;
-        const label = [views[library.view], feed && feeds[0]?.name, tag && '#' + tag,
+        const folder = page.props.folder;
+        const scope = folder === 'unfiled' ? 'Unfiled' : page.props.navigation.folders.find(f => f.id === Number(folder))?.name;
+        const label = [views[library.view], scope, feed && feeds[0]?.name, tag && '#' + tag,
             search && `“${search}”`].filter(Boolean).join(' · ');
         if (window.confirm(`Mark all matching articles as read across every page of ${label}? New imports, future dates and archived copies are excluded.`)) {
             apply('bulk', 'mark-read', { confirmed: true, selection: library.selection });
@@ -112,5 +136,5 @@ export function useLibrary() {
         window.removeEventListener('popstate', sync);
         document.removeEventListener('visibilitychange', sync);
     });
-    return { pending, notice, toggle, markAll };
+    return { pending, notice, toggle, markAll, organize };
 }

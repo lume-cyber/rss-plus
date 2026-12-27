@@ -1,6 +1,11 @@
 <template>
-    <div class="md:flex h-full min-h-0">
-        <div class="md:w-1/3 xl:w-1/4 md:flex md:flex-col md:items-end md:border-r dark:border-black px-6 bg-gray-50 dark:bg-gray-800 md:px-12 md:overflow-auto py-3">
+    <div class="md:flex h-full min-h-0" :class="reader && [navigation.preferences.size, navigation.preferences.density, 'workspace']">
+        <button v-if="reader" type="button" class="md:hidden min-h-11 w-full text-left px-6 font-medium text-teal-800 dark:text-teal-200"
+                aria-controls="sidebar" :aria-expanded="mobileShowOptions" @click="mobileShowOptions = !mobileShowOptions">
+            ☰ &nbsp; RSS+ · {{ mobileShowOptions ? 'Close navigation' : 'Library & settings' }}
+        </button>
+        <div id="sidebar" :class="reader && {'hidden': !mobileShowOptions, 'md:hidden!': !navigation.preferences.sidebar}"
+             class="md:w-1/3 xl:w-1/4 md:flex md:flex-col md:items-end md:border-r dark:border-black px-6 bg-gray-50 dark:bg-gray-800 md:px-12 md:overflow-auto py-3">
             <div v-if="reader || loginEnabled" class="mb-3 flex flex-wrap items-center gap-x-3 border-b dark:border-gray-600 md:max-w-xs">
                 <template v-if="reader">
                     <h1 class="font-semibold text-teal-800 dark:text-teal-300">RSS+</h1>
@@ -13,7 +18,7 @@
                 <a v-else href="reader/login" class="py-3 font-medium text-teal-800 dark:text-teal-300 underline">Sign in</a>
             </div>
             <slot name="navigation"/>
-            <div class="md:hidden mb-2">
+            <div v-if="!reader" class="md:hidden mb-2">
                 <button @click="mobileShowOptions = !mobileShowOptions"
                         class="border w-full rounded-sm py-1 px-3 hover:bg-gray-100 dark:hover:bg-gray-700 border-2 text-gray-600 dark:text-gray-400 dark:border-gray-600 gap-3 font-bold flex items-center">
                     <svg :class="{'rotate-90': mobileShowOptions}" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-caret-right-fill" viewBox="0 0 16 16">
@@ -42,33 +47,43 @@
                 <div v-if="tags.length > 0" class="mb-8">
                     <h2 class="font-bold mb-2 dark:text-gray-400">Tags</h2>
                     <template v-for="tag in tags" :key="tag">
-                        <Tag :tag="tag" :search="search" class="mr-3 font-bold text-gray-600 dark:text-gray-500"/>
+                        <Tag :tag="tag" :search="search" class="mr-3 font-bold text-gray-600 dark:text-gray-300"/>
                     </template>
                 </div>
 
-                <div class="mb-8">
-                    <h2 class="font-bold dark:text-gray-400">Feeds</h2>
+                <component :is="reader ? 'details' : 'div'" class="mb-8">
+                    <summary v-if="reader" class="cursor-pointer font-medium">Feed details &amp; status</summary>
+                    <h2 v-else class="font-bold dark:text-gray-400">Feeds</h2>
                     <a v-if="manageFeedsEnabled && !reader" href="manage/feeds" class="block text-blue-600 dark:text-blue-400 font-medium py-2">Manage feeds</a>
                     <template v-for="feed in feeds" :key="feed.url">
-                        <Feed :feed="feed" :search="search"/>
+                        <Feed :feed="feed" :search="search" :personal="!!reader"/>
                         <hr class="last:hidden dark:border-gray-700">
                     </template>
-                </div>
+                </component>
 
             </div>
         </div>
-        <div class="min-w-0 md:w-2/3 xl:w-3/4 px-6 md:px-12 md:overflow-auto md:h-full py-2">
+        <div :class="reader && 'md:flex-1'" class="min-w-0 md:w-2/3 xl:w-3/4 px-6 md:px-12 md:overflow-auto md:h-full py-2">
+            <button v-if="reader" class="hidden md:inline-flex items-center min-h-10 text-sm font-medium text-teal-800 dark:text-teal-200"
+                    aria-controls="sidebar" :aria-expanded="!!navigation.preferences.sidebar"
+                    @click="actions.organize('preferences', {sidebar: !navigation.preferences.sidebar})">
+                ☰ &nbsp; {{ navigation.preferences.sidebar ? 'Hide sidebar' : 'Show sidebar' }}
+            </button>
             <div :class="{'max-w-lg': postFormat === 'card', 'max-w-2xl': postFormat === 'list', 'w-full': postFormat === 'compact' || postFormat === 'grid'}">
 
                 <div class="flex items-center flex-wrap gap-2 wrap-anywhere justify-between mb-2">
                     <h2 class="font-bold text-black dark:text-gray-400">
                         <Link :href="reader ? 'reader' : './'">{{ library ? views[library.view] : 'Posts' }}</Link>
+                        <span v-if="folder"> / {{ folder === 'unfiled' ? 'Unfiled' : navigation.folders.find(f => f.id === Number(folder))?.name }}</span>
                         <span v-if="tag"> / #{{ tag }}</span>
-                        <span v-if="feed && feeds.length === 1"> / <span :style="{ color: feeds[0].color}">{{ feeds[0].name }}</span></span>
+                        <span v-if="feed && feeds.length === 1"> / <span :style="{ color: reader ? undefined : feeds[0].color}">{{ feeds[0].name }}</span></span>
                         <span v-if="search"> ?= {{ search }}</span>
                     </h2>
 
                     <div>
+                        <span v-if="reader" class="block mb-1 text-xs text-gray-600 dark:text-gray-300">
+                            {{ feed ? 'Feed layout' : Number(folder) ? 'Folder layout' : 'Global layout' }}
+                        </span>
                         <FormatSelector :format="postFormat" @change="updateFormat($event)" />
                     </div>
                 </div>
@@ -86,7 +101,7 @@
 </template>
 <script>
     import { views } from "../Parts/useLibrary";
-    import { readerLinks } from "../Parts/readerLinks";
+    import { readerLinks, browserLayout } from "../Parts/readerLinks";
     import ArticleList from "../Parts/ArticleList.vue";
     import ArticlePagination from "../Parts/ArticlePagination.vue";
     import Feed from "../Parts/Feed.vue";
@@ -94,6 +109,7 @@
     import FormatSelector from "../Parts/FormatSelector.vue";
 
     export default {
+        inject: { actions: { from: 'libraryActions', default: null } },
         provide() {
             return { readerLinks: this.links };
         },
@@ -103,6 +119,8 @@
         components: {FormatSelector, Tag, Feed, ArticleList, ArticlePagination},
         props: {
             reader: Object,
+            navigation: Object,
+            folder: String,
             library: Object,
             loginEnabled: Boolean,
             manageFeedsEnabled: Boolean,
@@ -144,8 +162,13 @@
         data() {
             return {
                 searchInputVal: this.search,
-                postFormat: 'card',
+                postFormat: this.navigation?.layout || browserLayout(!!this.reader),
                 mobileShowOptions: false,
+            }
+        },
+        watch: {
+            'navigation.layout'(value) {
+                this.postFormat = value || browserLayout(!!this.reader);
             }
         },
         methods: {
@@ -154,28 +177,25 @@
                     data: this.links.params(this.searchInputVal)
                 });
             },
-            updateFormat(postFormat) {
+            async updateFormat(postFormat) {
                 this.postFormat = postFormat;
-                try {
-                    if (this.reader) {
-                        window.sessionStorage.setItem('rssplus-reader-format', postFormat);
-                    } else {
+                if (!this.reader) {
+                    try {
                         window.localStorage.setItem('post-format', postFormat);
+                    } catch {
+                        // Keep the in-memory choice when storage is disabled.
                     }
-                } catch {
-                    // Storage can be disabled by the browser.
+                    return;
                 }
-            }
-        },
-        mounted() {
-            try {
-                const workspace = this.reader && window.sessionStorage.getItem('rssplus-reader-format');
-                const format = workspace || window.localStorage.getItem('post-format');
-                if (['card', 'grid', 'list', 'compact'].includes(format)) {
-                    this.postFormat = format;
+                let result;
+                if (this.feed) {
+                    result = await this.actions.organize('preferences', {feed: Number(this.feed), override: postFormat});
+                } else if (Number(this.folder)) {
+                    result = await this.actions.organize('folders/' + this.folder, {layout: postFormat});
+                } else {
+                    result = await this.actions.organize('preferences', {layout: postFormat});
                 }
-            } catch {
-                // Keep the default when storage is unavailable.
+                if (!result) this.postFormat = this.navigation.layout || browserLayout();
             }
         }
     }

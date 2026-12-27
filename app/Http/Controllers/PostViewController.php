@@ -7,6 +7,7 @@ use App\Config\ConfiguredFeedProvider;
 use App\Models\Reader;
 use App\Rss\PostProvider;
 use App\Reading\LibrarySelection;
+use App\Reading\ReaderNavigation;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -51,7 +52,19 @@ final class PostViewController
         return $this->renderPostsView($request, $feeds, $feeds, ['feed' => $feed]);
     }
 
-    protected function renderPostsView(Request $request, ConfiguredFeedList $displayFeeds, ConfiguredFeedList $postFeeds, array $additionalData = [])
+    public function folder(Request $request, string $folder)
+    {
+        $nav = new ReaderNavigation($request->user('reader'), $this->feedProvider->getAll());
+        if (!$nav->includes($folder) && $request->header('X-Inertia')) {
+            // Another device may have deleted this folder during a sync.
+            return Inertia::location(route('reader.home'));
+        }
+        $feeds = $nav->folder($folder);
+        $feeds->reloadOutdatedFeeds();
+        return $this->renderPostsView($request, $feeds, $feeds, ['folder' => $folder], $nav);
+    }
+
+    protected function renderPostsView(Request $request, ConfiguredFeedList $displayFeeds, ConfiguredFeedList $postFeeds, array $additionalData = [], ?ReaderNavigation $nav = null)
     {
         $page = min(1000000000, max(1, $request->integer('page', 1)));
         $query = $request->query('query', '');
@@ -80,6 +93,14 @@ final class PostViewController
         ];
 
         if ($workspace) {
+            $nav ??= new ReaderNavigation($request->user('reader'), $this->feedProvider->getAll());
+            $coreData['navigation'] = $nav->props($postFeeds, $additionalData, $query);
+            // The workspace already listens for refresh revisions. Include
+            // health here instead of polling one status URL per stale feed.
+            $coreData['feeds'] = array_map(static fn ($item) => $item->jsonSerialize() + [
+                'failed' => $item->feed->last_fetch_status === 'failed',
+                'retry' => $item->feed->next_retry_at,
+            ], $displayFeeds->jsonSerialize());
             $coreData['reader'] = [
                 'username' => $request->user('reader')->username,
                 'csrf' => $request->session()->token(),

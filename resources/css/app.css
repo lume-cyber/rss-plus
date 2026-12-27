@@ -25,3 +25,27 @@
 .rss-post:hover img {
     @apply saturate-100;
 }
+
+@custom-variant dark {
+    &:where([data-theme="dark"], [data-theme="dark"] *) {
+        @slot;
+    }
+    @media (prefers-color-scheme: dark) {
+        &:where(html:not([data-theme="light"]), html:not([data-theme="light"]) *) {
+            @slot;
+        }
+    }
+}
+
+.workspace {
+    @apply text-gray-800 dark:text-gray-200;
+}
+.workspace #sidebar {
+    @apply md:px-4 md:items-stretch;
+}
+.workspace :focus-visible {
+    @apply outline-2 outline-offset-2 outline-teal-700 dark:outline-teal-300;
+}
+.workspace.small .rss-post :is(h3,p) { font-size: .875rem; }
+.workspace.large .rss-post :is(h3,p) { font-size: 1.25rem; line-height: 1.5; }
+.workspace.dense .rss-post { padding-block: .25rem; }

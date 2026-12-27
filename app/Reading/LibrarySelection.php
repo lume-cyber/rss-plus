@@ -20,6 +20,8 @@ final class LibrarySelection
     private string $time;
     private string $key;
     private string $scope;
+    private bool $oldest;
+    private array $day;
 
     public function __construct(
         private Reader $reader,
@@ -37,9 +39,11 @@ final class LibrarySelection
             default => 'p.published_at',
         };
         $this->key = $this->saved ? 's.id' : ($view === 'recent' ? 'r.post_id' : 'p.id');
+        $this->day = ReaderNavigation::day($reader);
+        $this->oldest = ($reader->preferences['order'] ?? 'newest') === 'oldest';
         $this->scope = hash('sha256', serialize([
             $reader->getKey(), $reader->auth_version, array_keys($this->feeds), $filters, $view, $search,
-            $view === 'today' ? today()->timestamp : null,
+            $view === 'today' ? $this->day : null, $this->oldest,
         ]));
     }
 
@@ -47,7 +51,8 @@ final class LibrarySelection
     {
         $cursor = PostCursor::decode($token, $this->scope);
         $backward = $cursor?->backward ?? false;
-        $direction = $backward ? 'asc' : 'desc';
+        $ascending = $backward !== $this->oldest;
+        $direction = $ascending ? 'asc' : 'desc';
         $query = $this->query();
         if ($this->saved) {
             $query->select(['s.id', 's.title', 's.excerpt as description', 's.url', 's.source_name',
@@ -58,7 +63,7 @@ final class LibrarySelection
         }
         $query->addSelect(['r.read_at', 's.id as save_id', 's.bookmarked_at', 's.later_at', "$this->time as sort_time"]);
         if ($cursor) {
-            $operator = $backward ? '>' : '<';
+            $operator = $ascending ? '>' : '<';
             $query->where($this->key, '<=', $cursor->snapshot)
                 ->whereRaw("($this->time, $this->key) $operator (?, ?)", [$cursor->publishedAt, $cursor->id]);
         } else {
@@ -160,16 +165,11 @@ final class LibrarySelection
                 $query->whereNull('r.post_id');
             }
             if ($this->view === 'today') {
-                $start = today();
-                $query->where('p.published_at', '>=', $start->timestamp)
-                    ->where('p.published_at', '<', $start->addDay()->timestamp);
+                $query->where('p.published_at', '>=', $this->day[0])
+                    ->where('p.published_at', '<', $this->day[1]);
             }
         }
-        if ($this->search !== '') {
-            $pattern = '%'.strtr($this->search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
-            $columns = $this->saved ? ['s.title', 's.excerpt'] : ['p.title', 'p.description'];
-            $query->whereRaw("($columns[0] like ? escape '!' or $columns[1] like ? escape '!')", [$pattern, $pattern]);
-        }
+        ReaderNavigation::search($query, $this->search, $this->saved);
         return $query;
     }
 

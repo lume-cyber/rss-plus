@@ -26,6 +26,9 @@ class PostPruner
                 $deleted += Post::query()->whereKey($posts->modelKeys())->delete();
             });
 
+        if ($deleted) {
+            \App\Models\Reader::query()->increment('library_version');
+        }
         return $deleted;
     }
 

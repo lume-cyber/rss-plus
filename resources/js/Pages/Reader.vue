@@ -1,12 +1,12 @@
 <template>
-    <Posts v-bind="$attrs" :reader="reader">
+    <Posts v-bind="$attrs" :reader="reader" :navigation="navigation">
         <template #navigation>
-            <LibraryNav :path="path" :library="$attrs.library" :search="$attrs.search"/>
+            <LibraryNav :navigation="navigation" :path="path" :library="$attrs.library" :search="$attrs.search"/>
         </template>
         <template #toolbar>
             <div class="flex flex-wrap items-center justify-between gap-1 text-sm text-gray-700 dark:text-gray-300">
-                <span v-if="$attrs.library.view === 'today'">Published today · UTC</span>
-                <Link v-if="$attrs.search || $attrs.feed || $attrs.tag" href="reader" :data="{view: $attrs.library.view}"
+                <span v-if="$attrs.library.view === 'today'">Published today · {{ navigation.preferences.timezone }}</span>
+                <Link v-if="$attrs.search || $attrs.feed || $attrs.tag || $attrs.folder" href="reader" :data="{view: $attrs.library.view}"
                       class="inline-flex min-h-11 items-center underline underline-offset-4">Clear filters</Link>
                 <button v-if="$attrs.library.selection" type="button" :disabled="pending.size > 0"
                         class="min-h-11 font-medium text-teal-800 underline underline-offset-4 dark:text-teal-300"
@@ -20,7 +20,7 @@
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, provide } from 'vue';
+import { onMounted, onUnmounted, provide, watchEffect } from 'vue';
 import Posts from './Posts.vue';
 import ArticleActions from '../Parts/ArticleActions.vue';
 import LibraryNav from '../Parts/LibraryNav.vue';
@@ -32,7 +32,11 @@ provide('libraryActions', actions);
 const { pending, notice, markAll } = actions;
 
 defineOptions({ inheritAttrs: false });
-defineProps({ reader: { type: Object, required: true } });
+const props = defineProps({ navigation: Object, reader: { type: Object, required: true } });
+
+watchEffect(() => {
+    document.documentElement.dataset.theme = props.navigation.preferences.theme;
+});
 
 function restore(event) {
     if (event.persisted) window.location.reload();
@@ -47,6 +51,7 @@ onMounted(() => {
     window.addEventListener('storage', signedOut);
 });
 onUnmounted(() => {
+    delete document.documentElement.dataset.theme;
     window.removeEventListener('pageshow', restore);
     window.removeEventListener('storage', signedOut);
 });

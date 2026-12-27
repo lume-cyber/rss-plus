@@ -29,7 +29,7 @@ In the authenticated workspace, use All Articles, Today, Unread and
 Recently Read to browse your feeds. Bookmarks and Read Later share a
 private copy when you use both collections and retain it through normal pruning. See the [personal
 library guide](docs/PERSONAL-LIBRARY.md) for bulk marking, storage limits,
-synchronization and retention.
+synchronization and retention. The [personal sidebar](docs/PERSONAL-LIBRARY.md#folders-and-navigation) adds folders, unread counts, layout overrides, appearance settings and local-day filtering.
 
 ## v0.2.0 release candidate
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\FeedController;
+use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PostViewController;
 use App\Http\Controllers\OpmlController;
 use App\Http\Controllers\ReaderSessionController;
@@ -28,6 +29,10 @@ Route::prefix('reader')->name('reader.')->group(function () {
         Route::get('/', [PostViewController::class, 'home'])->name('home');
         Route::get('t/{tag}', [PostViewController::class, 'tag'])->name('tag');
         Route::get('f/{feed}', [PostViewController::class, 'feed'])->whereNumber('feed')->name('feed');
+        Route::get('folder/{folder}', [PostViewController::class, 'folder'])->where('folder', '[0-9]+|unfiled');
+        Route::post('folders', [OrganizationController::class, 'folders']);
+        Route::match(['patch', 'delete'], 'folders/{id}', [OrganizationController::class, 'folders'])->whereNumber('id');
+        Route::patch('preferences', [OrganizationController::class, 'preferences']);
         Route::patch('posts/{id}/state', [ReadingController::class, 'change'])->whereNumber('id')->name('state');
         Route::patch('saves/{id}', [ReadingController::class, 'change'])->whereNumber('id')->name('saved');
         Route::post('mark-read', [ReadingController::class, 'bulk'])->middleware('throttle:12,1,reader-bulk:');

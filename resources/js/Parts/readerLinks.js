@@ -19,3 +19,14 @@ export function readerLinks() {
         tag: tag => `${ids.value ? 'reader/' : ''}t/${encodeURIComponent(tag.slice(1))}`,
     };
 }
+
+export function browserLayout(personal = true) {
+    try {
+        const value = (personal && window.sessionStorage.getItem('rssplus-reader-format')) ||
+            window.localStorage.getItem('post-format');
+        if (['card', 'grid', 'list', 'compact'].includes(value)) return value;
+    } catch {
+        // Reading remains available with browser storage disabled.
+    }
+    return 'card';
+}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Config\ConfiguredFeedList;
 use App\Config\ConfiguredFeedProvider;
 use App\Reading\LibrarySelection;
+use App\Reading\ReaderNavigation;
 use App\Reading\ReadingState;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -13,7 +14,10 @@ final class ReadingController
 {
     public function version(Request $request): JsonResponse
     {
-        return response()->json(['version' => $request->user('reader')->library_version]);
+        return response()->json([
+            'version' => $request->user('reader')->library_version,
+            'day' => ReaderNavigation::day($request->user('reader'))[0],
+        ]);
     }
 
     public function change(Request $request, ReadingState $state, string $id): JsonResponse
@@ -31,7 +35,9 @@ final class ReadingController
     {
         $data = $request->validate(['selection' => 'required|string|max:16384', 'confirmed' => 'required|accepted']);
         $selection = LibrarySelection::decode($data['selection']);
-        $feeds = self::feeds($provider, $selection['filters'], $selection['view']);
+        $feeds = isset($selection['filters']['folder'])
+            ? (new ReaderNavigation($request->user('reader'), $provider->getAll()))->folder($selection['filters']['folder'])
+            : self::feeds($provider, $selection['filters'], $selection['view']);
         $library = new LibrarySelection($request->user('reader'), $feeds,
             $selection['filters'], $selection['view'], $selection['search']);
         return response()->json(['marked' => $library->markRead($selection)]);
