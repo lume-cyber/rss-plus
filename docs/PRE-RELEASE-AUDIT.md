@@ -1,4 +1,78 @@
-Current review for v0.3.0 — [Phase 6 qualification](PHASE-6.md).
+# v0.3.0 pre-release review
+
+**Security hold on 28 December 2026.** The approved [physical exception](PHASE-6D.md)
+covers one failed latency gate only. No merge or publication is authorized.
+The [initial review](PHASE-6.md), [runtime correction](PHASE-6B.md) and
+[transaction analysis](PHASE-6C.md) explain the qualification sequence.
+
+## Verification record
+
+- Local isolated PHPUnit passed 224 tests with 1,626 assertions including
+  reader creation, password recovery, private endpoints and public compatibility.
+  PHPStan reported no errors. Vite built the production assets. Local Node 26
+  emitted a module.register deprecation and build timing diagnostics.
+- Chromium passed 64 combinations across both access modes, four layouts,
+  four widths and two themes. Sampled axe A/AA scans returned no violations.
+  Keyboard tests covered folder creation, membership selection, rename and
+  confirmed deletion, shortcut opt-out, help and reader focus return and
+  restoration of the scroll position. Forced colors and reduced motion were
+  emulated together at 640 and 320 CSS pixels for reader reflow.
+- Counter names include unread context. Action notices use role=status.
+  Individual counters are not live regions. Confirm actual speech, reading
+  order and timing in NVDA and VoiceOver. Check folder reordering, nested
+  modal traversal, true 200–400% browser zoom, high-contrast focus visibility,
+  animation comfort, orientation and target spacing by touch on physical
+  devices. Emulation and accessibility trees cannot certify WCAG compliance.
+- Composer validation passed and npm audit reported zero vulnerabilities.
+  Composer audit of the production lock entries flagged egulias/email-validator
+  4.0.5 ([SMTP](https://github.com/egulias/EmailValidator/security/advisories/GHSA-gqww-hx7q-rvqm)
+  and [validation CPU](https://github.com/egulias/EmailValidator/security/advisories/GHSA-8fc8-4g95-gg3h),
+  both high) and league/commonmark 2.11.1
+  ([Embed fetching](https://github.com/thephpleague/commonmark/security/advisories/GHSA-5gh6-chcf-gvwv),
+  medium). Source review found no direct application mail, email validation
+  or Markdown Embed path. This observation cannot exclude indirect exposure.
+  A dry run found fixes under the 12-hour cooldown. Keep the hold until
+  dependencies are reviewed and reverified. No advisory has been suppressed.
+- A reachable Git blob scan checked key material, credential patterns and
+  embedded passwords. Matches involved placeholders, benchmark variables,
+  factory data and negative tests. No live secret was identified. Pattern
+  matching has blind spots. No raw trial exports or databases are tracked.
+  The pinned pilot includes a short sanitized watchdog test transcript.
+- Require green [native ARM64 CI](https://github.com/lume-cyber/rss-plus/actions/workflows/ci.yml)
+  for the exact head. Review Alpine origins against security fixes and confirm
+  startup, restart, HTTPS, private routes, credentials, preserved key,
+  300-post migration, queue replay, cold restoration and rollback to 2fed7f1.
+  The runner uses isolated storage and a temporary Caddy edge. Production
+  topology still requires the [operator preflight](UPGRADE.md).
+
+## Release tree compared with 6dc7807
+
+The following is the complete changed-path inventory by purpose. Verify
+with `git diff --name-only 6dc7807 HEAD`. Application source, routes,
+configuration, migrations, frontend, lockfiles, installer, Compose,
+Dockerfile and SQLite defaults remain identical. Floating base images and
+Alpine upgrades can still produce different binary packages at build time.
+
+- Documentation and review only — README.md, CHANGELOG.md, SECURITY.md,
+  docs/INSTALL.md, docs/PERSONAL-LIBRARY.md, docs/PHASE-6.md,
+  docs/PHASE-6B.md, docs/PHASE-6C.md, docs/PHASE-6D.md,
+  docs/PILOT-TRANSFER.md, docs/PRE-RELEASE-AUDIT.md, docs/READER-ACCOUNT.md,
+  docs/READING-PANEL.md, docs/RELEASE-NOTES.md and docs/UPGRADE.md.
+- Rehearsal and archive verification only — under .github/workflows/,
+  admin-pilot.yml, pilot-archive.yml, pilot-identity.yml and pilot.yml.
+- Isolated harness only — under tests/Benchmarks/pi4/, admin/README.md,
+  admin/admin.py, admin/ci.py, admin/engine-ci.sh, admin/workload.php,
+  identity/verify.py, pilot/README.md, pilot/SHA256SUMS, pilot/guard.php,
+  pilot/pilot.py, pilot/probe.php, pilot/rehearse.py, pilot/runtime-tests.txt,
+  pilot/test_watchdog.py and pilot/workload.php. None enter the runtime stage.
+- .github/actions/verify-arm64/action.yml explicitly labels the checked-out
+  revision, checks ARM64 and artifact exclusions and lists APK origins.
+  This affects image metadata and CI only. The existing release workflow
+  validates rssplus-v0.3.0 syntax and derives ghcr.io/lume-cyber/rss-plus:0.3.0
+  on a separately authorized tag push. Verify the final published digest
+  and revision against the release commit before any installation.
+
+---
 
 # v0.2.0 pre-release review
 

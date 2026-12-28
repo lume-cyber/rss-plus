@@ -2,6 +2,12 @@
 
 ## 0.3.0 — unreleased · The Reading Experience
 
+### Qualification
+
+The [Pi 4 exception](docs/PHASE-6D.md) covers only the missed individual
+read/unread latency target. SQLite continues to use DELETE and FULL.
+The public reader, all four layouts and existing subscription files remain supported.
+
 ### Added
 
 - Optional local reader profile with CLI setup, recovery, HTTPS sessions

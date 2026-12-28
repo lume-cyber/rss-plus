@@ -60,3 +60,13 @@ is affected. No fixed support window or response time is promised.
 - Review Composer and npm advisories before release. Rebuild from reviewed
   lockfiles and check the selected container base and packages. Keep production
   debug output disabled. Do not publish from a development branch.
+
+## Release verification
+
+Check the exact lockfiles with `composer validate`, `composer audit --locked`
+and `npm audit`. Keep the Composer 12-hour cooldown. Review the final
+ARM64 runtime package inventory separately. A passing build does not
+clear an advisory. Record outstanding findings in the
+[qualification report](PRE-RELEASE-AUDIT.md). The hardware latency
+exception has no bearing on dependency, authentication or integrity checks.
+Keep benchmark exports, backups and local credentials outside Git and the image.

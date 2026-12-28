@@ -129,3 +129,12 @@ articles, feeds and thumbnail paths stay intact. The authenticated session guard
 application key. Replacing that key breaks existing cookies. For rollback,
 close the edge first, restore a matching cold backup and image, then check
 access before reopening. Older versions do not implement private reading.
+
+## Activation after upgrade
+
+For a public-only upgrade leave the workspace disabled. To add personal
+reading later, enable the workspace over HTTPS, recreate only the RSS+
+service and use the interactive create and status commands above. Confirm
+sign-in from another browser before separately deciding whether to disable
+public reading. Recheck signed-out article and thumbnail access after
+each change. [Return to the upgrade checks](UPGRADE.md).

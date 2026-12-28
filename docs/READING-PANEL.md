@@ -1,4 +1,4 @@
-# Reading in RSS+ · Phase 5
+# Reading in RSS+ · v0.3.0
 
 Choose **Read here** under an article in Card, Grid, List or Compact.
 The title still opens the publisher. On wider desktops the reader docks
@@ -97,3 +97,10 @@ with 3,342,336 bytes of total SQLite growth including posts. A fifth
 identical import added no database pages. Peak measured PHP heap was
 38.04 MiB. This excludes native process overhead, network and thumbnail
 work. Raspberry Pi memory and latency may differ.
+
+## Using the panel without letter keys
+
+Open **Keyboard shortcuts** and clear **Enable letter shortcuts**. Use
+Tab and Shift+Tab to reach the named actions and Enter or Space to
+activate buttons. Escape dismisses help before closing the reader.
+Changing this preference does not change the selected feed layout.

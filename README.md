@@ -78,6 +78,14 @@ The target is a Raspberry Pi 4 or similar ARM64 system with DietPi or Debian.
 
 No host installation of PHP, Node.js, SQLite or a web server is required.
 
+## Raspberry Pi qualification
+
+The [four physical trials](docs/PHASE-6D.md) passed the personal reader,
+unread SQL and search targets. Individual read/unread changes can pause
+while SQLite commits. On the tested Pi 4 the pooled DELETE/FULL p95 was
+212.56 ms. The original target below 150 ms failed and has a narrowly
+approved v0.3.0 exception. No durability setting changed.
+
 ## Fresh installation
 
 The v0.3.0 tag and image are release targets. Wait for publication before
@@ -91,6 +99,7 @@ reports aarch64 and that Docker Compose is available.
     cd rss-plus
     ./install.sh
 
+For a digest-pinned installation follow the [ARM64 installation checklist](docs/INSTALL.md).
 Choose a free port. The interactive installer offers a local administrator
 password of at least 12 characters. Non-interactive setup leaves management
 disabled by default. The installer retains an existing .env.rssplus, including

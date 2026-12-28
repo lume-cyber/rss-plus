@@ -1,5 +1,7 @@
 # RSS+ v0.3.0 qualification
 
+This historical baseline predates the [final audit](PRE-RELEASE-AUDIT.md) and [physical decision](PHASE-6D.md). Use the latest dependency review for release decisions.
+
 Review scope covers the changes from rssplus-v0.2.0 (2fed7f1) through
 Phase 5 (5fc075f) and the Phase 6 fixes. The test systems used synthetic
 feeds and disposable credentials. Production data and services were outside

@@ -1,6 +1,6 @@
 # Phase 6B • Raspberry Pi performance investigation
 
-**Physical qualification remains on hold.** No application changes proposed for immediate deployment. Candidate 6dc7807a43734482a3cbe62b63d0e1fde1373e0d, administrator 4f0e608, Pi 4 8 GB DietPi ARM64, Docker 29.10.2 containerd, one CPU, 100 feeds and 10,000 articles.
+**Initial investigation.** The corrected [Phase 6C run](PHASE-6C.md) resolved the reader failure. See [Phase 6D](PHASE-6D.md) for the approved toggle exception. Candidate 6dc7807a43734482a3cbe62b63d0e1fde1373e0d, administrator 4f0e608, Pi 4 8 GB DietPi ARM64, Docker 29.10.2 containerd, one CPU, 100 feeds and 10,000 articles.
 
 ## Evidence and release gates
 
@@ -71,4 +71,4 @@ The admin package keeps 6dc7807, the original guard and both archive pins. It se
 
 The corrected Mac smoke test used shortened pacing, simulated cgroup values and temporary paths. It confirmed active OPcache, cached configuration and routes, recording off and SQLite DELETE/FULL. Reader, grouped, search and toggle p95 were respectively 7.66, 2.14, 10.90 and 3.25 ms. Native CI retains all original delays, one core, eight PIDs and the safety checks. Neither environment qualifies the Pi.
 
-After approval follow the packaged operator guide, using a fresh private stage and the already loaded image. Review preflight before authorizing a single attended run. Preserve sorted and ordered results and both monitor traces. Compare slow toggles with fast toggles by direction, commit, session, reservation, CPU throttling and I/O pressure. If durable commit dominates, investigate isolated storage first. If bootstrap dominates, check the effective runtime and proxy differences. If the reader remains slow, profile property processing with diagnostics off before changing response structure. Retain existing acceptance gates, privacy, security, SQLite durability, all four reader layouts and public behavior. No production changes or physical execution form part of this investigation.
+The corrected physical run used diagnostic implementation 09106d4. With DevTools off, reader p95 fell from 365.78 to 101.27 ms. The toggle still took 238.83 ms at p95. This comparison changes benchmark conditions and does not establish an application speedup.

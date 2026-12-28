@@ -42,3 +42,19 @@ and on focus, so remote changes can take up to the next 30-second check.
 [Upgrade and rollback](https://github.com/lume-cyber/rss-plus/blob/rssplus-v0.3.0/docs/UPGRADE.md) ·
 [Reader setup](https://github.com/lume-cyber/rss-plus/blob/rssplus-v0.3.0/docs/READER-ACCOUNT.md) ·
 [Changelog](https://github.com/lume-cyber/rss-plus/blob/rssplus-v0.3.0/CHANGELOG.md)
+
+## Raspberry Pi qualification
+
+The public reader stays available by default. An administrator can
+separately enable a personal profile and restrict anonymous access.
+The panel displays sanitized feed text. R toggles read state, B bookmarks,
+L toggles Read Later and Escape closes the panel. Letter shortcuts can be disabled.
+Cursor navigation retains older page links.
+
+On a one-core Pi 4 with 8 GB running DietPi ARM64, 100 feeds and
+10,000 articles, reader, grouped unread and search passed. Read/unread
+p95 failed the original target below 150 ms. A v0.3.0 exception applies
+only to this latency result on this setup. DELETE/FULL measured 114.95 ms
+median, 212.56 ms p95 and 262.40 ms maximum, with 38/200 misses and
+zero operation failures. No replacement threshold or durability change.
+[Full comparison](https://github.com/lume-cyber/rss-plus/blob/rssplus-v0.3.0/docs/PHASE-6D.md).

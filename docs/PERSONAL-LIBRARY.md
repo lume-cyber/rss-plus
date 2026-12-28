@@ -218,3 +218,10 @@ one membership query, two unread aggregates and sidebar serialization.
 A run without folders also took 50.92 ms for All Articles. Exact counts
 across the catalogue account for most of the added work. Measure on
 the target Pi before making device-specific latency claims.
+
+## Feedback while saving
+
+An individual action disables the affected controls while the request is
+pending. Wait for confirmation before relying on a change. A refreshed
+counter may appear later. If an error appears, reload the current view
+and check the state before retrying. See the [Pi measurements](PHASE-6D.md).
