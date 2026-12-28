@@ -33,6 +33,9 @@ The [initial review](PHASE-6.md), [runtime correction](PHASE-6B.md) and
   or Markdown Embed path. This observation cannot exclude indirect exposure.
   A dry run found fixes under the 12-hour cooldown. Keep the hold until
   dependencies are reviewed and reverified. No advisory has been suppressed.
+  The upstream fixes are 4.0.7 and 2.12.0 respectively. The later of their
+  two 12-hour windows ends 29 December 2026 at 03:37:14 UTC based on the
+  observed Packagist release times. Recheck policy and advisories at resolution.
 - A reachable Git blob scan checked key material, credential patterns and
   embedded passwords. Matches involved placeholders, benchmark variables,
   factory data and negative tests. No live secret was identified. Pattern
@@ -44,6 +47,26 @@ The [initial review](PHASE-6.md), [runtime correction](PHASE-6B.md) and
   300-post migration, queue replay, cold restoration and rollback to 2fed7f1.
   The runner uses isolated storage and a temporary Caddy edge. Production
   topology still requires the [operator preflight](UPGRADE.md).
+
+## Native release preparation rehearsal
+
+[ARM64 run 52347870041](https://github.com/lume-cyber/rss-plus/actions/runs/52347870041)
+passed on c913286. The image passed revision and artifact checks. PHPStan
+and 224 tests with 1,626 assertions passed. All lifecycle checks above
+passed including the HTTPS proxy and v0.2.0 restore. Idle memory was
+92.4 MiB on that runner. A separate local empty SQLite install applied
+all eleven migrations and passed interactive hidden-input account creation
+and password reset.
+
+The image contained 73 Alpine packages from 40 origins. The v3.25
+[main](https://secdb.alpinelinux.org/v3.25/main.json) and
+[community](https://secdb.alpinelinux.org/v3.25/community.json) security
+databases listed fixes for 25 of those origins. No installed version fell
+below a listed positive fix version. Zero-version entries have no upgrade
+floor. Versions included BusyBox 1.38.0-r13, Caddy 2.11.9-r0, PHP
+8.5.14-r0, SQLite 3.54.1-r1 and OpenSSL 3.5.10-r0. This comparison cannot
+rule out unreported issues, unfixed vulnerabilities or embedded components
+outside the package inventory. Repeat on the publication build.
 
 ## Release tree compared with 6dc7807
 
