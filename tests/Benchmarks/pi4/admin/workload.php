@@ -12,7 +12,6 @@ function check($ok, string $why): void {
     if (!$ok) throw new RuntimeException($why);
 }
 function bootApp(): Kernel {
-
     $app = require '/app/bootstrap/app.php';
     if (PHP_SAPI==='cli-server') $app->instance('request', Illuminate\Http\Request::capture());
     $kernel = $app->make(Kernel::class);
@@ -36,7 +35,7 @@ final class TimedSession extends Illuminate\Session\FileSessionHandler {
     }
 }
 
-function cpuStats(): array {
+function resourceStats(): array {
     $values = [];
     foreach (file(CG.'cpu.stat', FILE_IGNORE_NEW_LINES) as $line) {
         [$key,$value] = explode(' ', $line);
@@ -46,6 +45,10 @@ function cpuStats(): array {
         }
     }
     check(count($values)===3, 'Missing CPU statistics');
+    // PSI is optional on DietPi. Missing measurements must never look like zero stalls.
+    $pressure = @file_get_contents(CG.'io.pressure');
+    $values['io_wait_usec'] = is_string($pressure) && preg_match('/^some .*total=(\d+)/m',$pressure,$m)
+        ? (int)$m[1] : null;
     return $values;
 }
 
@@ -55,7 +58,7 @@ if (PHP_SAPI === 'cli-server') {
     $spans = ['boot_ms'=>(hrtime(true)-$started)/1e6,'session_ms'=>0,'sql_ms'=>0,
         'reserve_ms'=>0,'commit_ms'=>0,'revision'=>0,'queries'=>0];
     $status = opcache_get_status(false);
-    check(($status['opcache_enabled']??false) && app()->configurationIsCached()
+    check(($status['opcache_enabled']??false) && app()->configurationIsCached() && app()->routesAreCached()
         && config('inertia.devtools.enabled')===false && !Inertia\DevTools\DevTools::enabled(),
         'OPcache, config cache or DevTools');
     $runtime = ['sapi'=>PHP_SAPI,'opcache'=>true,'enable_cli'=>ini_get('opcache.enable_cli'),
@@ -158,17 +161,19 @@ function requestPage(string $path, string $method='GET', array $data=[]): array 
             if (stripos($line,'X-Grouped:')===0) $grouped = trim(substr($line,10));
             return strlen($line);
         }]);
-    $cpu = cpuStats();
+    $cpu = resourceStats();
     $epoch = microtime(true);
     $start = hrtime(true);
     $raw = curl_exec($client);
     $elapsed = (hrtime(true)-$start)/1e6;
-    $delta = cpuStats();
-    foreach ($delta as $k=>$v) $delta[$k] -= $cpu[$k];
+    $delta = resourceStats();
+    foreach ($delta as $k=>$v) {
+        $delta[$k] = isset($cpu[$k],$v) ? $v-$cpu[$k] : null;
+    }
     check(isset($probe[0],$probe[1]),'Server probe');
     $runtime ??= $probe[0];
     check($runtime===$probe[0],'Runtime drift');
-    $sample = $probe[1]+$delta+['epoch'=>$epoch,'wall_ms'=>$elapsed,'grouped'=>$grouped];
+    $sample = $probe[1]+$delta+['start_ns'=>$start,'epoch'=>$epoch,'wall_ms'=>$elapsed,'grouped'=>$grouped];
     $status = curl_getinfo($client,CURLINFO_RESPONSE_CODE);
     check($raw!==false && $status===($login?303:200), strtok($path,'?')." HTTP $status");
     return $login ? [] : json_decode($raw,true,flags:JSON_THROW_ON_ERROR);

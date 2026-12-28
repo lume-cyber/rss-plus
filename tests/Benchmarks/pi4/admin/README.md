@@ -38,7 +38,7 @@ with a separately pinned Phase 6B workload. This keeps loopback HTTP in local mo
 for the synthetic account, disables Inertia DevTools and requires OPcache and
 a fresh private config cache. It approximates production caching without Caddy,
 TLS or the production FPM pool. Do not export config.php, sessions or the database.
-The ordered metrics record time, operation direction, cgroup CPU deltas, SQL,
+The ordered metrics record time, operation direction, cgroup CPU deltas, optional I/O pressure stall time (null if unavailable), SQL,
 writer reservation, commit, file session write, revision and grouped query events.
 No submitted credentials, cookies or raw SQL are recorded. Compare p95 strictly
 below 250 ms for reader and grouped SQL, 500 ms for search and 150 ms for toggle.
@@ -88,8 +88,10 @@ window with no playback, transcoding or maintenance. From the same verified
 directory, after accepting both residual risks, use the single fixed trial.
 
 ~~~bash
-cd -P /root/rssplus-pilot-6dc7807.0SRohm &&
-printf '%s  admin.py\n' "$ADMIN_SHA256" | sha256sum -c - &&
+# Stay in the NEW verified stage. Supply both independent package log hashes.
+test "$PWD" != /root/rssplus-pilot-6dc7807.0SRohm &&
+printf '%s  workload.php\n' "${WORKLOAD_SHA256:?}" | sha256sum -c - &&
+printf '%s  admin.py\n' "${ADMIN_SHA256:?}" | sha256sum -c - &&
 /usr/bin/python3 -I -S -B "$PWD/admin.py" \
   --run-100 --accept-no-container-memory-limit --accept-no-power-telemetry
 ~~~
