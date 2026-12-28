@@ -13,10 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         store: [classic, containerd]
+        journal: [delete, wal]
         engine: ["28.0.4", "29.10.2"]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
+      JOURNAL: ${{ matrix.journal }}
       ENGINE: ${{ matrix.engine }}
       STORE: ${{ matrix.store }}
       ADMIN: tests/Benchmarks/pi4/admin
@@ -74,8 +76,8 @@ jobs:
             install -m 600 "$1"/{admin.py,ci.py,workload.php} "$2"/{pilot.tar,rssplus-6dc7807-arm64.tar.gz} "$dir/"
             cd "$dir"
             /usr/bin/python3 -I -S -B "$dir/admin.py" --verify-bundle
-            /usr/bin/python3 -I -S -B -u "$dir/ci.py" "$3" "$4" "$5"
-          ' bash "$PWD/$ADMIN" "$RUNNER_TEMP/approved" "$path/docker.sock" "$STORE" "$ENGINE_BIN/docker"
+            /usr/bin/python3 -I -S -B -u "$dir/ci.py" "$3" "$4" "$5" "$6"
+          ' bash "$PWD/$ADMIN" "$RUNNER_TEMP/approved" "$path/docker.sock" "$STORE" "$ENGINE_BIN/docker" "$JOURNAL"
   package:
     needs: root-host
     runs-on: ubuntu-24.04-arm
@@ -89,7 +91,7 @@ jobs:
           sha256sum admin.py workload.php README.md | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: rssplus-phase6b-6dc7807
+          name: rssplus-phase6d-6dc7807
           path: |
             tests/Benchmarks/pi4/admin/admin.py
             tests/Benchmarks/pi4/admin/workload.php

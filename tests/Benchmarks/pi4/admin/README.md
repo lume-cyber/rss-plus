@@ -6,9 +6,9 @@ checkout as root, or use this as a service. Keep the original non-root
 launcher unchanged. No Docker import, pull, build or service operation is
 part of admin.py. If the approved image is absent, stop.
 
-## Phase 6B procedure for review
+## Phase 6D procedure for review
 
-No physical trial is authorized by this package. Download rssplus-phase6b-6dc7807
+No physical trial is authorized by this package. Download rssplus-phase6d-6dc7807
 from the verified run. Compare ZIP SHA256 with GitHub before extraction. Compare
 admin.py, workload.php and README.md with the successful package log independently
 on the trusted computer and after transfer. Only transfer to new private staging
@@ -34,7 +34,7 @@ Confirm the expected Docker 29.10.2 containerd digest, RSS+ health and active
 Jellyfin before and after. Stop for a separate trial decision.
 
 The administrator authenticates the original pilot and uses its unmodified guard
-with a separately pinned Phase 6B workload. This keeps loopback HTTP in local mode
+with a separately pinned Phase 6D workload. This keeps loopback HTTP in local mode
 for the synthetic account, disables Inertia DevTools and requires OPcache and
 a fresh private config cache. It approximates production caching without Caddy,
 TLS or the production FPM pool. Do not export config.php, sessions or the database.
@@ -43,6 +43,62 @@ writer reservation, commit, file session write, revision and grouped query event
 No submitted credentials, cookies or raw SQL are recorded. Compare p95 strictly
 below 250 ms for reader and grouped SQL, 500 ms for search and 150 ms for toggle.
 Treat any missed target as a failed qualification even if the workload completes.
+
+## Controlled journal comparison
+
+Each invocation accepts exactly one final argument, either delete or wal, and
+creates a new guarded container and fresh database. Never switch an installed
+database. No changes to application defaults or image contents. The connector
+and probe connections require the selected journal, synchronous FULL (2) and
+foreign keys. The setup clock for publication, read and save timestamps is fixed
+to keep the fixtures comparable. Feed freshness, generated credentials, keys
+and real measurement clocks are per trial. Compare fixture hashes.
+
+* One warmup and 100 samples per original operation, sequential and paced at
+  250 ms. Report median, nearest-rank p95, max and failures. Any operation
+  error aborts qualification. A missed timing target remains a completed but
+  failed performance result. Analyze individual runs before pooling.
+* HTTP wall includes an explicit timed Laravel disconnect before the response
+  leaves the server. The PHP server timer ends before disconnect. Do not add
+  close time to wall. The trial includes all last-handle close costs where
+  applicable. The previous diagnostic had a different lifecycle.
+* After bulk and repeat, run ten additional PATCH requests with short-lived
+  connections, then 100 with a second connection open. Measure the next
+  authenticated article GET after each of the first ten writes in both arms
+  and every tenth held write thereafter. Sample database and sidecar sizes.
+  Measure ten explicit PASSIVE checkpoints outside HTTP latency in the held
+  WAL arm. Leave automatic checkpoints enabled. Report checkpoint time separately.
+  Sampled sizes can miss peaks. DELETE has no WAL checkpoint metric.
+* Twelve bounded overlaps use a synthetic SQL helper and one reader holding
+  a snapshot for 30 ms after the writer signals its pending commit. Confirm
+  the snapshot remains stable, then see the new revision. These synthetic
+  timings include intentional overlap and are separate from HTTP gates.
+* SIGKILL a disposable child after dirtying uncommitted state, then separately
+  after an acknowledged commit. Reopen and verify both outcomes. This tests
+  process failure with a running OS. It cannot establish power-loss behavior.
+  Revalidate integrity, foreign keys, all expected reads, saves, folder mappings,
+  revisions and zero queued jobs. With the server stopped and handles closed,
+  reject remaining journal sidecars. Copy every synthetic storage file and
+  directory to cold and restore subdirectories, verifying file hashes at both
+  steps. Reopen the restored database, checkpoint WAL, switch the restored
+  copy only to DELETE, close, reopen and recheck. Leave primary data intact.
+  Cold/restore and config/session files must stay private. These are temporary
+  synthetic restore tests, never backups of an installation.
+
+### Pi scheduling for later review
+
+After approval, compare DELETE then WAL, and WAL then DELETE in a second
+matched window if approved. Run a single trial per manual decision. Before
+each, repeat the verified preflight, check service health, free space, no
+competing workload, and wait for comparable idle load and temperature. Record
+the initial conditions. Never loop automatically. Allow cooldown and review
+each result, container removal and service health before continuing. Do not
+combine trials under one deadline or extend it. Stop on a guard, identity,
+correctness or cleanup failure. Record timing misses as failed gates.
+The only authorized data for comparison are synthetic. Compare results across
+orders and keep all four p95 gates. An isolated CI pass cannot authorize WAL
+on the Pi. Checkpoint behavior, storage headroom, recovery and worst-case latency
+must be reviewed separately.
 
 ## Docker compatibility
 
@@ -85,7 +141,8 @@ limits cannot prevent spikes, native allocations, filesystem cache pressure
 or host OOM. Power and undervoltage are unobserved. Shared storage and heat
 can affect other services. Prefer a dedicated Pi. Use a quiet attended
 window with no playback, transcoding or maintenance. From the same verified
-directory, after accepting both residual risks, use the single fixed trial.
+directory, after accepting both residual risks, use only the separately approved
+mode. Set APPROVED_MODE manually to delete or wal for that single trial.
 
 ~~~bash
 # Stay in the NEW verified stage. Supply both independent package log hashes.
@@ -93,7 +150,7 @@ test "$PWD" != /root/rssplus-pilot-6dc7807.0SRohm &&
 printf '%s  workload.php\n' "${WORKLOAD_SHA256:?}" | sha256sum -c - &&
 printf '%s  admin.py\n' "${ADMIN_SHA256:?}" | sha256sum -c - &&
 /usr/bin/python3 -I -S -B "$PWD/admin.py" \
-  --run-100 --accept-no-container-memory-limit --accept-no-power-telemetry
+  --run-100 --accept-no-container-memory-limit --accept-no-power-telemetry "${APPROVED_MODE:?}"
 ~~~
 
 The only workload is 100 feeds and 10,000 synthetic posts, sequential.
@@ -126,11 +183,11 @@ Keep it private and never execute or source output files.
 
 ## Verification boundary
 
-Four disposable native ARM64 jobs pair Docker 28.0.4 and 29.10.2 with classic
+Eight disposable native ARM64 jobs pair Docker 28.0.4 and 29.10.2 with classic
 and containerd stores. All load the exact approved image archive from GitHub Actions
 artifact 18008395492 and use its matching pilot.tar. The CI harness selects
 the isolated socket, substitutes board, temperature and load readings and
 injects monitoring failures. It never replaces the pinned IDs or image.
 Each pairing must pass invalid-metadata tests, safety probes, cleanup checks
-and the full 100-feed trial before packaging. Hosted CI cannot establish
+and the full 100-feed trial per mode before packaging. Hosted CI cannot establish
 Pi performance, power status or live host readiness.

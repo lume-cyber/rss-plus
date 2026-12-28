@@ -17,6 +17,9 @@ require, docker, ack = ns['require'],ns['docker'],ns['ACK']
 # Only the CI endpoint and unavailable board readings are fixtures. Never patch identity.
 ns['SOCKET'] = Path(sys.argv[1])
 ns['DOCKER'] = [sys.argv[3],'--host','unix://'+str(ns['SOCKET'])]
+journal=sys.argv[4]
+require(journal in ('delete','wal'),'Invalid trial')
+ack=ack+[journal]
 store = ns['backend']()
 require(store==sys.argv[2], 'Wrong actual Docker backend')
 exact = ns['identity'](store)
@@ -40,6 +43,8 @@ main(['--verify-bundle'])
 with patch.dict(ns,{'WORKLOAD':'0'*64}):
     reject('unexpected workload',lambda:ns['bundle'](stage))
 reject('no acknowledgement',lambda:main(['--run-100']))
+reject('missing mode',lambda:main(ack[:-1]))
+reject('unsafe mode',lambda:main(ack[:-1]+['off']))
 reject('image override',lambda:main(ack+['--image',exact]))
 for driver,status in [('unknown',[]), ('overlayfs',[]),('overlay2',[['driver-type','unknown']]),
                       ('overlayfs',[['driver-type','unknown']]),
@@ -198,3 +203,24 @@ for case,stats in data['cases'].items():
                             for r in rows),'Invalid sample trace')
 for name in ('session_ms','commit_ms','reserve_ms','throttled_usec'):
     print('Toggle p95',name,sorted(r[name] for r in data['ordered']['toggle'])[94])
+
+require(data['sqlite_settings']==dict(journal=journal,sync=2),'Journal mismatch')
+for name,count in [('short',10),('held',100),('concurrent',12)]:
+    stats=data['diagnostics'][name]
+    require(len(stats['commit_ms']['samples_ms'])==count,'Missing probes')
+for case in ['homepage','reader','miss','folder','search','cursor','article','toggle']:
+    require(all(r['connections']>=1 and r['close_ms']>=0 for r in data['ordered'][case]),'Unchecked HTTP connection')
+if journal=='wal':
+    require(len(data['diagnostics']['held']['checkpoint_ms']['samples_ms'])==10
+            and data['peaks']['held']['wal']>0 and data['peaks']['held']['shm']>0,'WAL measurements')
+else:
+    require(data['peaks']['held']['wal']==0,'Unexpected WAL')
+for case,stats in data['cases'].items():
+    if 'p95_ms' in stats:
+        print('METRIC',case,stats['median_ms'],stats['p95_ms'],stats['max_ms'],stats['failures'])
+for case,fields in data['diagnostics'].items():
+    for field,stats in fields.items():
+        print('METRIC',case+'.'+field,stats['median_ms'],stats['p95_ms'],stats['max_ms'],stats['failures'])
+print('SIZES',data['peaks'],'RESTORE',data['backup'],'elapsed',data['total']['end']['epoch']-data['total']['start']['epoch'])
+require(data['fixture']=='beeec73ed47f35b0f6b1b3ac592106794cf8a982683ffce3b831d56084897c96','Synthetic fixture mismatch')
+print('FIXTURE',data['fixture'],'final revision',data['recovery']['revision'],'keeper close ms',data['extra']['keeper_close_ms'])

@@ -19,7 +19,7 @@ import time
 RC = '6dc7807a43734482a3cbe62b63d0e1fde1373e0d'
 CONFIG = 'sha256:b9ffef2818f9c314308808f2695370fb007a3ead2be922be3020643fdb75659a'
 PILOT = 'ae57e551031af66e1379e164e2f2dd150f7516b5270747e478eee6a582cffa5f'
-WORKLOAD = 'c5aaae4afe0a90dd804ff6c6b9704288dbf7c0a2e2a6476c39df160bbfd0b783'
+WORKLOAD = 'c396c2a5b9c93cad5f62455c933656ca5af541256b90af350d3dd33b93e3c0dd'
 ARCHIVE = 'adfc99140d07797918723acb2c3e1489dc32bdedf6d6fc5c66bf01e29f659fbe'
 MANIFEST = 'sha256:2722bea53b0592a78e534d16b5b4148f0a6e3c964319998fd67681b48824b3fb'
 OCI = 'application/vnd.oci.image.'
@@ -72,7 +72,7 @@ def bundle(stage):
             files[name] = tar.extractfile(item).read()
     # Keep the approved guard and image. Only the measured script changes.
     workload = trusted(stage/'workload.php', 65536)
-    require(hashlib.sha256(workload).hexdigest() == WORKLOAD, 'Wrong Phase 6B workload')
+    require(hashlib.sha256(workload).hexdigest() == WORKLOAD, 'Wrong Phase 6D workload')
     files['workload.php'] = workload
     return files
 
@@ -245,7 +245,7 @@ def prepare(folder, files):
     try:
         for name in ('code','pulse'):
             (folder/name).mkdir(mode=0o755)
-        for name in ('guard.php','workload.php'):
+        for name in ('guard.php','workload.php','mode'):
             with (folder/'code'/name).open('xb') as file:
                 file.write(files[name])
     finally:
@@ -403,6 +403,12 @@ def run(stage, files, store, proof):
     report = json.loads(read_output(folder/'storage/result.json',1048576))
     rows = read_output(folder/'trace/guard.jsonl',2097152).splitlines()
     require(report['complete'] is True and report['feeds']==100 and rows,'Incomplete run')
+    require(report['sqlite_settings']==dict(journal=files['mode'].decode('ascii'),sync=2)
+            and report['backup']['integrity']=='ok' and report['backup']['jobs']==0
+            and report['backup']['restored'] and report['backup']['restored_mode']=='delete'
+            and report['recovery']['interrupted_rolled_back'] and report['recovery']['acknowledged_survived']
+            and report['recovery']['revision']==225, 'Journal qualification failed')
+    print('Verified journal, recovery and restored backup',report['sqlite_settings'],flush=True)
     report.update(image=identity(store), backend=store, candidate=RC, hard_memory_limit=False, power_telemetry=False,
                   peak_sampled_rss_kib=max(json.loads(row)['rss_kib'] for row in rows))
     with (folder/'summary.json').open('x') as file:
@@ -418,7 +424,8 @@ def main(args):
     os.umask(0o077)
     stage = Path.cwd()
     stage_check(stage)
-    require(args in (['--verify-bundle'], ['--check-only'], ACK), 'Explicit approval flags required')
+    trial = args[:-1]==ACK and args[-1] in ('delete','wal')
+    require(args in (['--verify-bundle'], ['--check-only']) or trial, 'Explicit approval flags required')
     files = bundle(stage)
     proof = verify_archive(stage)
     print('Verified archives',RC,CONFIG,MANIFEST,flush=True)
@@ -443,6 +450,7 @@ def main(args):
     fd = os.open('/root',os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd,fcntl.LOCK_EX | fcntl.LOCK_NB)
+        files['mode']=args[-1].encode('ascii')
         run(stage,files,store,proof)
     finally:
         os.close(fd)
