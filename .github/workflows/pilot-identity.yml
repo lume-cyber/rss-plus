@@ -1,0 +1,73 @@
+name: Compare ARM64 pilot image stores
+on:
+  push:
+    branches: [feature/reading-experience-v0.3.0]
+    paths: ['.github/workflows/pilot-identity.yml', 'tests/Benchmarks/pi4/identity/**']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  identity:
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [classic, containerd]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 8
+    env:
+      STORE: ${{ matrix.store }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52188386192
+          name: rssplus-6dc7807-arm64-pilot
+          path: ${{ runner.temp }}/approved
+      - name: Verify descriptors and inspect the imported image in a disposable daemon
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = aarch64
+          archive="$RUNNER_TEMP/approved/rssplus-6dc7807-arm64.tar.gz"
+          audit=tests/Benchmarks/pi4/identity/verify.py
+          python3 -I "$audit" "$archive" > proof.json
+          path=$(mktemp -d /tmp/rssplus-store.XXXXXXXX)
+          export DOCKER_HOST="unix://$path/docker.sock"
+          flag=false
+          if [ "$STORE" = containerd ]; then flag=true; fi
+          printf '{"features":{"containerd-snapshotter":%s}}\n' "$flag" > "$path/options.json"
+          sudo -n dockerd --config-file "$path/options.json" -H "$DOCKER_HOST" \
+            --data-root "$path/data" --exec-root "$path/exec" --pidfile "$path/pid" \
+            --bridge=none --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false \
+            > "$path/log" 2>&1 &
+          trap 'if test -s "$path/pid"; then sudo -n kill -TERM "$(cat "$path/pid")"; fi' EXIT
+          for i in {1..40}; do
+            docker info >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker version -f '{{json .Server}}' || { tail -30 "$path/log"; exit 1; }
+          docker info -f '{{json .DriverStatus}}' | tee driver.json
+          if grep -q io.containerd.snapshotter.v1 driver.json; then test "$flag" = true; else test "$flag" = false; fi
+          test -z "$(docker image ls -aq)"
+          docker image load -i "$archive"
+          id=$(docker image ls -aq --no-trunc | sort -u)
+          docker image inspect "$id" > "$path/inspect.json"
+          jq '.[0] | {Id,Descriptor,Architecture,Os,RootFS}' "$path/inspect.json"
+          python3 -I "$audit" "$archive" "$STORE" "$path/inspect.json" > "$STORE.json"
+          cid=$(docker create --pull=never --network=none --user 65534:65534 --read-only \
+            --cap-drop=ALL --no-healthcheck --entrypoint /bin/false "$id")
+          docker inspect --type=container "$cid" | jq '.[0] | {Image, ImageManifestDescriptor, State: .State.Status}' | tee container.json
+          test "$(jq -r .State container.json)" = created
+          docker rm "$cid"
+          echo "VERIFIED $STORE $id $(jq '.layers | length' proof.json) layers"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: identity-${{ matrix.store }}
+          path: |
+            driver.json
+            container.json
+            ${{ matrix.store }}.json
