@@ -37,6 +37,8 @@ def reject(label, fn):
 
 
 main(['--verify-bundle'])
+with patch.dict(ns,{'WORKLOAD':'0'*64}):
+    reject('unexpected workload',lambda:ns['bundle'](stage))
 reject('no acknowledgement',lambda:main(['--run-100']))
 reject('image override',lambda:main(ack+['--image',exact]))
 for driver,status in [('unknown',[]), ('overlayfs',[]),('overlay2',[['driver-type','unknown']]),
@@ -182,3 +184,17 @@ require(data['feeds']==100 and data['complete'] and data['image']==exact and dat
         and all(data['p95_targets'].values()),'Incomplete trial')
 print('VERIFIED root host, approved archive',store,data['image'],'sampled RSS KiB',data['peak_sampled_rss_kib'],
       'bulk',data['cases']['bulk']['marked'],'repeat',data['cases']['repeat']['marked'])
+runtime = data['runtime']
+require(runtime['opcache'] and runtime['config_cache'] and runtime['routes_cached']
+        and runtime['devtools'] is False and data['sqlite_settings']['sync']>=2,'Invalid runtime')
+print('Runtime',runtime,data['sqlite_settings'])
+for case,stats in data['cases'].items():
+    if 'p95_ms' in stats:
+        print('p95',case,round(stats['p95_ms'],3))
+        if case!='grouped':
+            rows=data['ordered'][case]
+            require(len(rows)==100 and sorted(r['wall_ms'] for r in rows)==stats['samples_ms']
+                    and all(r['usage_usec']>=0 and r['nr_throttled']>=0 and r['throttled_usec']>=0
+                            for r in rows),'Invalid sample trace')
+for name in ('session_ms','commit_ms','reserve_ms','throttled_usec'):
+    print('Toggle p95',name,sorted(r[name] for r in data['ordered']['toggle'])[94])

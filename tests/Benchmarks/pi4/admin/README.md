@@ -6,65 +6,43 @@ checkout as root, or use this as a service. Keep the original non-root
 launcher unchanged. No Docker import, pull, build or service operation is
 part of admin.py. If the approved image is absent, stop.
 
-## Establish trust before running any code
+## Phase 6B procedure for review
 
-Download rssplus-admin-6dc7807-engine28-29.zip from the successful GitHub Actions run on a
-trusted computer. Check the ZIP digest against the independently recorded
-GitHub digest before extracting. The artifact contains admin.py, README.md
-and SHA256SUMS. Never run ci.py on the Pi. Record the separate admin.py
-SHA256 from the successful workflow log, not from an untrusted staging area.
-## Upgrade the existing protected stage
+No physical trial is authorized by this package. Download rssplus-phase6b-6dc7807
+from the verified run. Compare ZIP SHA256 with GitHub before extraction. Compare
+admin.py, workload.php and README.md with the successful package log independently
+on the trusted computer and after transfer. Only transfer to new private staging
+as rssdev after approval. Never execute code from that account as administrator.
 
-These commands are for a separate authorized manual operation. Do not run
-from the rssdev checkout. Use a trusted administrator inbox containing the
-new regular admin.py file. Set INBOX to its absolute directory and ADMIN_SHA256
-to the new independently published digest. The existing stage must contain
-the original two verified archives, the 16f9278 launcher and its older backup.
-No image import or daemon change is required. Run once from root Bash.
-Do not source a transferred manifest or BUILD.txt as shell code.
+After separate authorization use a fresh root-owned mode 0700 directory matching
+/root/rssplus-pilot-6dc7807.XXXXXX created with mktemp -d under umask 077.
+Copy the original pilot.tar and rssplus-6dc7807-arm64.tar.gz from the protected
+/root/rssplus-pilot-6dc7807.0SRohm directory. Leave previous launchers and evidence
+untouched. Install only the independently verified admin.py and workload.php from a
+trusted inbox. Require all four inputs to be regular, single-link root:root 0600
+files. Verify both new files against independent hashes again inside the new stage.
+No image import. Stop immediately on any mismatch or service health issue.
+
+From the new protected directory run each check manually and review its output.
 
 ~~~bash
-(
-  set -euo pipefail
-  umask 077
-  export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-  stage=/root/rssplus-pilot-6dc7807.0SRohm
-  test "$(id -u):$(id -g)" = 0:0
-  [[ $ADMIN_SHA256 =~ ^[a-f0-9]{64}$ ]]
-  [[ $INBOX = /* && -f $INBOX/admin.py && ! -L $INBOX/admin.py ]]
-  cd -P "$stage"
-  test "$PWD" = "$stage"
-  test "$(stat -c '%u:%g:%a' .)" = 0:0:700
-  for f in admin.py admin.py.previous; do
-    test -f "$f"
-    test ! -L "$f"
-    test "$(stat -c %u:%g:%a:%h "$f")" = 0:0:600:1
-  done
-  old=e46e4b93a138bb907b00fd3196994815063e99cfc671ff64e359398a0c7fa9fb
-  previous=71312f6113903474734bdace2432730b2a75a4d64575bddfb8cde5a69f58d0e0
-  echo "$old  admin.py" | sha256sum -c -
-  echo "$previous  admin.py.previous" | sha256sum -c -
-  backup=$(mktemp -d "$stage/backup-16f9278.XXXXXXXX")
-  printf 'Retain this backup directory: %s\n' "$backup"
-  install -o root -g root -m 600 -- "$INBOX/admin.py" "$backup/new.py"
-  echo "$ADMIN_SHA256  $backup/new.py" | sha256sum -c -
-  cp -p -- admin.py "$backup/admin.py"
-  echo "$old  $backup/admin.py" | sha256sum -c -
-  mv -T -- "$backup/new.py" admin.py
-  test "$(stat -c %u:%g:%a:%h admin.py)" = 0:0:600:1
-  echo "$ADMIN_SHA256  admin.py" | sha256sum -c -
-  echo "$previous  admin.py.previous" | sha256sum -c -
-  /usr/bin/python3 -I -S -B "$PWD/admin.py" --verify-bundle
-  /usr/bin/python3 -I -S -B "$PWD/admin.py" --check-only | tee "$backup/preflight.log"
-  grep -Fx 'Verified loaded image containerd sha256:2722bea53b0592a78e534d16b5b4148f0a6e3c964319998fd67681b48824b3fb' "$backup/preflight.log"
-)
+/usr/bin/python3 -I -S -B "$PWD/admin.py" --verify-bundle
+/usr/bin/python3 -I -S -B "$PWD/admin.py" --check-only
 ~~~
 
-Stop on any failure. The existing admin.py.previous is read only for
-verification. The replaced 16f9278 file remains in its own new directory.
-Do not repeat the replacement if the new file has already been installed.
-Keep the preflight output for review. The last check specifically expects
-the already identified DietPi containerd installation.
+Confirm the expected Docker 29.10.2 containerd digest, RSS+ health and active
+Jellyfin before and after. Stop for a separate trial decision.
+
+The administrator authenticates the original pilot and uses its unmodified guard
+with a separately pinned Phase 6B workload. This keeps loopback HTTP in local mode
+for the synthetic account, disables Inertia DevTools and requires OPcache and
+a fresh private config cache. It approximates production caching without Caddy,
+TLS or the production FPM pool. Do not export config.php, sessions or the database.
+The ordered metrics record time, operation direction, cgroup CPU deltas, SQL,
+writer reservation, commit, file session write, revision and grouped query events.
+No submitted credentials, cookies or raw SQL are recorded. Compare p95 strictly
+below 250 ms for reader and grouped SQL, 500 ms for search and 150 ms for toggle.
+Treat any missed target as a failed qualification even if the workload completes.
 
 ## Docker compatibility
 

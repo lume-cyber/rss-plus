@@ -71,7 +71,7 @@ jobs:
           sudo -n /usr/bin/bash -eu -c '
             umask 077
             dir=$(mktemp -d /root/rssplus-pilot-6dc7807.XXXXXX)
-            install -m 600 "$1"/{admin.py,ci.py} "$2"/{pilot.tar,rssplus-6dc7807-arm64.tar.gz} "$dir/"
+            install -m 600 "$1"/{admin.py,ci.py,workload.php} "$2"/{pilot.tar,rssplus-6dc7807-arm64.tar.gz} "$dir/"
             cd "$dir"
             /usr/bin/python3 -I -S -B "$dir/admin.py" --verify-bundle
             /usr/bin/python3 -I -S -B -u "$dir/ci.py" "$3" "$4" "$5"
@@ -86,12 +86,13 @@ jobs:
       - name: Package only the operator files
         run: |
           cd tests/Benchmarks/pi4/admin
-          sha256sum admin.py README.md | tee SHA256SUMS
+          sha256sum admin.py workload.php README.md | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: rssplus-admin-6dc7807-engine28-29
+          name: rssplus-phase6b-6dc7807
           path: |
             tests/Benchmarks/pi4/admin/admin.py
+            tests/Benchmarks/pi4/admin/workload.php
             tests/Benchmarks/pi4/admin/README.md
             tests/Benchmarks/pi4/admin/SHA256SUMS
           retention-days: 30

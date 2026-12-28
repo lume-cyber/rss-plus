@@ -19,6 +19,7 @@ import time
 RC = '6dc7807a43734482a3cbe62b63d0e1fde1373e0d'
 CONFIG = 'sha256:b9ffef2818f9c314308808f2695370fb007a3ead2be922be3020643fdb75659a'
 PILOT = 'ae57e551031af66e1379e164e2f2dd150f7516b5270747e478eee6a582cffa5f'
+WORKLOAD = '4b79dab34a85e7da34db696d95d1254b1dc7f14237086b7c5bb897dcbfed388f'
 ARCHIVE = 'adfc99140d07797918723acb2c3e1489dc32bdedf6d6fc5c66bf01e29f659fbe'
 MANIFEST = 'sha256:2722bea53b0592a78e534d16b5b4148f0a6e3c964319998fd67681b48824b3fb'
 OCI = 'application/vnd.oci.image.'
@@ -69,6 +70,10 @@ def bundle(stage):
             item = tar.getmember('pilot-6dc7807/'+name)
             require(item.isfile() and item.size < 65536, 'Invalid pilot file')
             files[name] = tar.extractfile(item).read()
+    # Keep the approved guard and image. Only the measured script changes.
+    workload = trusted(stage/'workload.php', 65536)
+    require(hashlib.sha256(workload).hexdigest() == WORKLOAD, 'Wrong Phase 6B workload')
+    files['workload.php'] = workload
     return files
 
 
