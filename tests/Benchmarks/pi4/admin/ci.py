@@ -16,12 +16,13 @@ ns = main.__globals__
 require, docker, ack = ns['require'],ns['docker'],ns['ACK']
 # Only the CI endpoint and unavailable board readings are fixtures. Never patch identity.
 ns['SOCKET'] = Path(sys.argv[1])
-ns['DOCKER'] = ['/usr/bin/docker','--host','unix://'+str(ns['SOCKET'])]
+ns['DOCKER'] = [sys.argv[3],'--host','unix://'+str(ns['SOCKET'])]
 store = ns['backend']()
 require(store==sys.argv[2], 'Wrong actual Docker backend')
 exact = ns['identity'](store)
 proof = ns['verify_archive'](stage)
 meta, = json.loads(docker('image','inspect',exact))
+print('CLI image Config.Volumes',repr(meta['Config'].get('Volumes','omitted')))
 ns['verify_image'](meta,store,proof)
 print('Host UID',os.getuid(),'backend',store,'approved archive image',exact)
 
@@ -58,6 +59,23 @@ def altered(data, key, value):
     return obj
 
 
+def volume_cases(obj, check, label):
+    absent = deepcopy(obj)
+    absent['Config'].pop('Volumes',None)
+    check(absent)
+    for empty in (None,{}):
+        check(altered(obj,'Config/Volumes',empty))
+    for bad in ({'/data':{}},{'/unsafe':None},[],['/data'],False,True,0,1,'','/data'):
+        reject(label+' Volumes '+repr(bad),lambda:check(altered(obj,'Config/Volumes',bad)))
+    for bad in (None,[],{},False):
+        reject(label+' invalid Config',lambda:check(dict(obj,Config=bad)))
+    reject(label+' omitted Config',lambda:check({k:v for k,v in obj.items() if k!='Config'}))
+    print(label,'accepted absent, null and empty map only')
+
+
+volume_cases(meta,lambda obj:ns['verify_image'](obj,store,proof),'image')
+for key in ('RootFS','Id','Architecture','Os'):
+    reject('missing '+key,lambda:ns['verify_image']({k:v for k,v in meta.items() if k!=key},store,proof))
 layers = list(proof[0])
 for key,value in [
     ('Id',other), ('Id',invalid), ('Architecture','amd64'), ('Os','windows'),
@@ -109,7 +127,27 @@ real_validate = ns['validate']
 def validate(container,cid,token,mounts,actual,checked):
     def check(obj):
         real_validate(obj,cid,token,mounts,actual,checked)
+    print('CLI container Config.Volumes',repr(container['Config'].get('Volumes','omitted')))
     check(container)
+    if case=='full':
+        volume_cases(container,check,'container')
+        for field in ('Devices','DeviceRequests','CapAdd','GroupAdd','Binds','VolumesFrom',
+                      'DeviceCgroupRules','PortBindings'):
+            sample = deepcopy(container)
+            sample['HostConfig'].pop(field,None)
+            check(sample)
+            for value in (None,{} if field=='PortBindings' else []):
+                check(altered(container,'HostConfig/'+field,value))
+            for value in (False,{'bad':1},['bad']):
+                reject('unsafe '+field,lambda:check(altered(container,'HostConfig/'+field,value)))
+        for field in ('Privileged','ReadonlyRootfs','NanoCpus','PidsLimit','CapDrop','SecurityOpt',
+                      'NetworkMode','CgroupnsMode','PublishAllPorts','PidMode','UTSMode'):
+            sample = deepcopy(container)
+            del sample['HostConfig'][field]
+            reject('missing '+field,lambda:check(sample))
+        reject('missing mounts',lambda:check(dict(container,Mounts=None)))
+        reject('duplicate mount',lambda:check(dict(container,Mounts=container['Mounts']+
+                [next(m for m in container['Mounts'] if m['Type']=='bind')])))
     for key,value in [('Config/User','0:0'),('HostConfig/NetworkMode','host'),
                       ('Image',other),('Config/Image',invalid),
                       ('Config/Labels/'+ns['REVISION'],'altered'), ('Platform','windows'),

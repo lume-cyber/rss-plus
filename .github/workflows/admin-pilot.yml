@@ -13,9 +13,11 @@ jobs:
       fail-fast: false
       matrix:
         store: [classic, containerd]
+        engine: ["28.0.4", "29.10.2"]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
+      ENGINE: ${{ matrix.engine }}
       STORE: ${{ matrix.store }}
       ADMIN: tests/Benchmarks/pi4/admin
     steps:
@@ -37,6 +39,8 @@ jobs:
           (cd "$RUNNER_TEMP/approved"
            echo '53b17b06b0b032e2c2db899408fbdaaefeaab2b12b443e775ed639d225350d3d  SHA256SUMS' | sha256sum -c -
            sha256sum -c SHA256SUMS)
+      - name: Extract pinned Engine and CLI from signed Docker repository
+        run: bash "$ADMIN/engine-ci.sh"
       - name: Test privileged host and non-root workers on the pinned image
         run: |
           set -euo pipefail
@@ -45,7 +49,7 @@ jobs:
           flag=false
           if [ "$STORE" = containerd ]; then flag=true; fi
           printf '{"features":{"containerd-snapshotter":%s}}\n' "$flag" > "$path/options.json"
-          sudo -n dockerd --config-file "$path/options.json" -H "$DOCKER_HOST" \
+          sudo -n "$ENGINE_BIN/dockerd" --config-file "$path/options.json" -H "$DOCKER_HOST" \
             --data-root "$path/data" --exec-root "$path/exec" --pidfile "$path/pid" \
             --bridge=none --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false \
             > "$path/log" 2>&1 &
@@ -55,17 +59,23 @@ jobs:
             sleep 1
           done
           docker version -f '{{json .Server}}' || { tail -30 "$path/log"; exit 1; }
+          test "$(docker version -f '{{.Server.Version}}')" = "$ENGINE"
+          test "$(docker version -f '{{.Client.Version}}')" = "$ENGINE"
           docker info -f '[{{json .Driver}},{{json .DriverStatus}}]'
           test -z "$(docker image ls -aq)"
           docker image load -i "$RUNNER_TEMP/approved/rssplus-6dc7807-arm64.tar.gz"
+          id=$(docker image ls -aq --no-trunc | sort -u)
+          api=$(docker version -f '{{.Server.APIVersion}}')
+          curl -fsS --unix-socket "$path/docker.sock" "http://localhost/v$api/images/$id/json" |
+            jq -c '{apiConfigVolumes: (.Config | if has("Volumes") then .Volumes else "omitted" end)}'
           sudo -n /usr/bin/bash -eu -c '
             umask 077
             dir=$(mktemp -d /root/rssplus-pilot-6dc7807.XXXXXX)
             install -m 600 "$1"/{admin.py,ci.py} "$2"/{pilot.tar,rssplus-6dc7807-arm64.tar.gz} "$dir/"
             cd "$dir"
             /usr/bin/python3 -I -S -B "$dir/admin.py" --verify-bundle
-            /usr/bin/python3 -I -S -B -u "$dir/ci.py" "$3" "$4"
-          ' bash "$PWD/$ADMIN" "$RUNNER_TEMP/approved" "$path/docker.sock" "$STORE"
+            /usr/bin/python3 -I -S -B -u "$dir/ci.py" "$3" "$4" "$5"
+          ' bash "$PWD/$ADMIN" "$RUNNER_TEMP/approved" "$path/docker.sock" "$STORE" "$ENGINE_BIN/docker"
   package:
     needs: root-host
     runs-on: ubuntu-24.04-arm
@@ -79,7 +89,7 @@ jobs:
           sha256sum admin.py README.md | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: rssplus-admin-6dc7807-dual-store
+          name: rssplus-admin-6dc7807-engine28-29
           path: |
             tests/Benchmarks/pi4/admin/admin.py
             tests/Benchmarks/pi4/admin/README.md

@@ -85,6 +85,18 @@ def descriptor(desc, digest, size, kind):
             and desc.get('mediaType')==OCI+kind, 'Invalid '+kind+' descriptor')
 
 
+def checked_config(config):
+    # Docker 29 omits empty image Config fields. Older APIs can report null.
+    require(isinstance(config, dict), 'Missing or malformed Config')
+    volumes = config.get('Volumes')
+    require(volumes is None or (isinstance(volumes, dict) and not volumes),
+            'Declared volumes or malformed Config.Volumes')
+    labels = config.get('Labels')
+    require(isinstance(labels, dict) and labels.get(REVISION)==RC,
+            'Missing or incorrect revision')
+    return config
+
+
 def verify_archive(stage):
     data = trusted(stage/'rssplus-6dc7807-arm64.tar.gz', 61000000)
     require(hashlib.sha256(data).hexdigest()==ARCHIVE, 'Wrong image archive')
@@ -121,8 +133,8 @@ def verify_archive(stage):
             'Wrong OCI manifest')
     descriptor(manifest['config'],CONFIG,sizes[blob(CONFIG)],'config.v1+json')
     image = docs[blob(CONFIG)]
-    require(image['os']=='linux' and image['architecture']=='arm64'
-            and image['config']['Labels'][REVISION]==RC, 'Incorrect archive platform or source')
+    checked_config(image.get('config'))
+    require(image['os']=='linux' and image['architecture']=='arm64', 'Incorrect archive platform')
     diffs = image['rootfs']['diff_ids']
     require(image['rootfs']['type']=='layers' and len(diffs)==len(manifest['layers'])==17,
             'Unexpected layer count')
@@ -167,12 +179,14 @@ def live_descriptor(desc,store,proof):
 
 
 def verify_image(meta,store,proof):
-    require(meta['Id']==identity(store) and meta['Os']=='linux' and meta['Architecture']=='arm64'
-            and (meta['Config'].get('Labels') or {}).get(REVISION)==RC
-            and not meta['Config']['Volumes'], 'Unapproved image')
+    require(isinstance(meta,dict), 'Malformed image inspection')
+    checked_config(meta.get('Config'))
+    require(meta.get('Id')==identity(store) and meta.get('Os')=='linux'
+            and meta.get('Architecture')=='arm64', 'Unapproved image')
     live_descriptor(meta.get('Descriptor'),store,proof)
-    require(meta['RootFS']['Type']=='layers' and meta['RootFS']['Layers']==list(proof[0]),
-            'Live layer identities do not match archive')
+    rootfs = meta.get('RootFS')
+    require(isinstance(rootfs,dict) and rootfs.get('Type')=='layers'
+            and rootfs.get('Layers')==list(proof[0]), 'Live layer identities do not match archive')
 
 
 def inspect_image(ref,store,proof):
@@ -263,24 +277,44 @@ def create(token, mounts, store):
 
 
 def validate(meta, cid, token, mounts, store, proof):
-    h,c = meta['HostConfig'],meta['Config']
-    require(meta['Id']==cid and meta['Name']=='/'+token and meta['Image']==identity(store)
-            and meta['State']['Status']=='created' and meta['Platform']=='linux'
-            and c['Image']==identity(store) and c['Labels'].get(REVISION)==RC
-            and c['Labels']['rssplus.admin-pilot']==token and c['User']==f'{USER}:{USER}'
-            and meta['Path']=='php85' and meta['Args']==['-d','memory_limit=32M','/pilot/guard.php']
-            and h['NetworkMode']=='none' and not h['PortBindings'] and not h['PublishAllPorts']
-            and not h['PidMode'] and h['IpcMode'] in ('private','none') and not h['UTSMode']
-            and h['CgroupnsMode']=='private' and not h['Privileged'] and h['ReadonlyRootfs']
-            and h['PidsLimit']==8 and h['NanoCpus']==1000000000 and h['CpuShares']==128
-            and not h['CapAdd'] and 'ALL' in h['CapDrop'] and 'no-new-privileges' in h['SecurityOpt']
-            and not h['Devices'] and not h['DeviceRequests'] and not h['VolumesFrom']
-            and not h['GroupAdd'] and h['RestartPolicy']['Name']=='no', 'Isolation mismatch')
+    require(isinstance(meta,dict), 'Malformed container inspection')
+    h = meta.get('HostConfig')
+    c = checked_config(meta.get('Config'))
+    require(isinstance(h,dict), 'Missing or malformed HostConfig')
+    # Only optional empty collections default to no requests. A wrong type
+    # (even a falsey value) is not proof that an isolation control is set.
+    for field in ('CapAdd','Devices','DeviceRequests','VolumesFrom','GroupAdd',
+                  'Binds','DeviceCgroupRules'):
+        value = h.get(field)
+        require(value is None or (isinstance(value,list) and not value), 'Unexpected '+field)
+    ports = h.get('PortBindings')
+    require(ports is None or (isinstance(ports,dict) and not ports), 'Unexpected PortBindings')
+    state, restart = meta.get('State'), h.get('RestartPolicy')
+    require(meta.get('Id')==cid and meta.get('Name')=='/'+token and meta.get('Image')==identity(store)
+            and isinstance(state,dict) and state.get('Status')=='created' and meta.get('Platform')=='linux'
+            and c.get('Image')==identity(store) and c['Labels'].get('rssplus.admin-pilot')==token
+            and c.get('User')==f'{USER}:{USER}' and meta.get('Path')=='php85'
+            and meta.get('Args')==['-d','memory_limit=32M','/pilot/guard.php']
+            and h.get('NetworkMode')=='none' and h.get('PublishAllPorts') is False
+            and h.get('PidMode')=='' and h.get('IpcMode') in ('private','none') and h.get('UTSMode')==''
+            and h.get('CgroupnsMode')=='private' and h.get('Privileged') is False
+            and h.get('ReadonlyRootfs') is True and h.get('PidsLimit')==8
+            and h.get('NanoCpus')==1000000000 and h.get('CpuShares')==128
+            and h.get('CapDrop')==['ALL'] and h.get('SecurityOpt')==['no-new-privileges']
+            and isinstance(restart,dict) and restart.get('Name')=='no', 'Isolation mismatch')
     live_descriptor(meta.get('ImageManifestDescriptor'),store,proof)
-    binds = {(m['Source'],m['Destination'],m['RW']) for m in meta['Mounts'] if m['Type']=='bind'}
-    require(binds==mounts and len(binds)==4 and all(m['Type']=='bind' or
-            (m['Type']=='tmpfs' and m['Destination']=='/tmp') for m in meta['Mounts']),
-            'Unexpected volume')
+    entries = meta.get('Mounts')
+    require(isinstance(entries,list), 'Missing mount evidence')
+    binds = []
+    for m in entries:
+        require(isinstance(m,dict), 'Malformed mount')
+        if m.get('Type')=='tmpfs' and m.get('Destination')=='/tmp':
+            continue
+        require(m.get('Type')=='bind' and isinstance(m.get('Source'),str)
+                and isinstance(m.get('Destination'),str) and isinstance(m.get('RW'),bool),
+                'Unexpected volume')
+        binds.append((m['Source'],m['Destination'],m['RW']))
+    require(len(binds)==4 and set(binds)==mounts, 'Unexpected bind mounts')
 
 
 def read_output(path, limit):
