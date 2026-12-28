@@ -9,10 +9,14 @@ permissions:
   contents: read
 jobs:
   root-host:
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [classic, containerd]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
-      RC: 6dc7807a43734482a3cbe62b63d0e1fde1373e0d
+      STORE: ${{ matrix.store }}
       ADMIN: tests/Benchmarks/pi4/admin
     steps:
       - uses: actions/checkout@v6
@@ -25,7 +29,7 @@ jobs:
           run-id: 52188386192
           name: rssplus-6dc7807-arm64-pilot
           path: ${{ runner.temp }}/approved
-      - name: Validate published archives offline and build fresh CI fixture
+      - name: Validate published archives offline
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
@@ -33,29 +37,49 @@ jobs:
           (cd "$RUNNER_TEMP/approved"
            echo '53b17b06b0b032e2c2db899408fbdaaefeaab2b12b443e775ed639d225350d3d  SHA256SUMS' | sha256sum -c -
            sha256sum -c SHA256SUMS)
-          git archive "$RC" > "$RUNNER_TEMP/source.tar"
-          echo "e5bc3785aa54e4cc8c422edd47093ef486ab27cd01c87221c26855476c7719fc  $RUNNER_TEMP/source.tar" | sha256sum -c -
-          docker build --platform linux/arm64 --label "org.opencontainers.image.revision=$RC" \
-            -t rssplus-admin-ci:6dc7807 -f docker/Dockerfile - < "$RUNNER_TEMP/source.tar"
-      - name: Test privileged host orchestration and unprivileged tasks
+      - name: Test privileged host and non-root workers on the pinned image
         run: |
           set -euo pipefail
-          id=$(docker image inspect -f '{{.Id}}' rssplus-admin-ci:6dc7807)
+          path=$(mktemp -d /tmp/rssplus-admin.XXXXXXXX)
+          export DOCKER_HOST="unix://$path/docker.sock"
+          flag=false
+          if [ "$STORE" = containerd ]; then flag=true; fi
+          printf '{"features":{"containerd-snapshotter":%s}}\n' "$flag" > "$path/options.json"
+          sudo -n dockerd --config-file "$path/options.json" -H "$DOCKER_HOST" \
+            --data-root "$path/data" --exec-root "$path/exec" --pidfile "$path/pid" \
+            --bridge=none --iptables=false --ip6tables=false --ip-forward=false --ip-masq=false \
+            > "$path/log" 2>&1 &
+          trap 'if test -s "$path/pid"; then sudo -n kill -TERM "$(cat "$path/pid")"; fi' EXIT
+          for i in {1..40}; do
+            docker info >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker version -f '{{json .Server}}' || { tail -30 "$path/log"; exit 1; }
+          docker info -f '[{{json .Driver}},{{json .DriverStatus}}]'
+          test -z "$(docker image ls -aq)"
+          docker image load -i "$RUNNER_TEMP/approved/rssplus-6dc7807-arm64.tar.gz"
           sudo -n /usr/bin/bash -eu -c '
             umask 077
             dir=$(mktemp -d /root/rssplus-pilot-6dc7807.XXXXXX)
             install -m 600 "$1"/{admin.py,ci.py} "$2"/{pilot.tar,rssplus-6dc7807-arm64.tar.gz} "$dir/"
             cd "$dir"
             /usr/bin/python3 -I -S -B "$dir/admin.py" --verify-bundle
-            /usr/bin/python3 -I -S -B -u "$dir/ci.py" "$3"
-          ' bash "$PWD/$ADMIN" "$RUNNER_TEMP/approved" "$id"
+            /usr/bin/python3 -I -S -B -u "$dir/ci.py" "$3" "$4"
+          ' bash "$PWD/$ADMIN" "$RUNNER_TEMP/approved" "$path/docker.sock" "$STORE"
+  package:
+    needs: root-host
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Package only the operator files
         run: |
-          cd "$ADMIN"
+          cd tests/Benchmarks/pi4/admin
           sha256sum admin.py README.md | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: rssplus-admin-6dc7807
+          name: rssplus-admin-6dc7807-dual-store
           path: |
             tests/Benchmarks/pi4/admin/admin.py
             tests/Benchmarks/pi4/admin/README.md

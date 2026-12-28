@@ -8,7 +8,7 @@ part of admin.py. If the approved image is absent, stop.
 
 ## Establish trust before running any code
 
-Download the successful administrator artifact from GitHub Actions on a
+Download rssplus-admin-6dc7807-dual-store.zip from the successful GitHub Actions run on a
 trusted computer. Check the ZIP digest against the independently recorded
 GitHub digest before extracting. The artifact contains admin.py, README.md
 and SHA256SUMS. Never run ci.py on the Pi. Record the separate admin.py
@@ -34,19 +34,46 @@ test "$(id -u)" = 0
 cd -P "$STAGE"
 test "$PWD" = "$STAGE"
 test "$(stat -c '%u:%g:%a' .)" = 0:0:700
-test ! -e admin.py && test ! -L admin.py || exit 1
-install -m 600 -- "$INBOX/admin.py" ./admin.py
+test ! -L admin.py
+new=$(mktemp "$PWD/admin-new.XXXXXXXX")
+install -m 600 -- "$INBOX/admin.py" "$new"
+printf '%s  %s\n' "$ADMIN_SHA256" "$new" | sha256sum -c -
+if [[ -e admin.py ]]; then
+  test -f admin.py
+  test ! -e admin.py.previous && test ! -L admin.py.previous || exit 1
+  cp -p -- admin.py admin.py.previous
+fi
+mv -T -- "$new" ./admin.py
 printf '%s  admin.py\n' "$ADMIN_SHA256" | sha256sum -c -
 /usr/bin/python3 -I -S -B "$PWD/admin.py" --verify-bundle
 /usr/bin/python3 -I -S -B "$PWD/admin.py" --check-only
 ~~~
 
-The first check reads only protected files, verifies pilot.tar and
-rssplus-6dc7807-arm64.tar.gz and hashes the archived image configuration.
-The second also checks the DietPi board, controller availability, telemetry
-and already-present local image. Neither creates a container. Expected ID
-is sha256:b9ffef2818f9c314308808f2695370fb007a3ead2be922be3020643fdb75659a
-on linux/arm64, revision 6dc7807a43734482a3cbe62b63d0e1fde1373e0d.
+For an existing stage the commands retain the previous launcher as
+admin.py.previous and stop if that backup already exists. Verify the staged
+file again before retrying preflight. Do not use an old digest for the new file.
+
+The offline check authenticates both original archives, verifies the single
+OCI manifest and configuration, and hashes all 17 uncompressed layers. Their
+sizes, media types and ordered hashes must match the manifest, configuration
+DiffIDs and Docker archive ordering. The second check also verifies the DietPi
+board, CPU and PID controllers, telemetry and local Docker image. Neither
+creates a container. The only allowed object IDs depend on the store.
+
+| Store | Required identity |
+| --- | --- |
+| Classic overlay2 with backing filesystem metadata | sha256:b9ffef2818f9c314308808f2695370fb007a3ead2be922be3020643fdb75659a |
+| overlayfs with io.containerd.snapshotter.v1 | sha256:2722bea53b0592a78e534d16b5b4148f0a6e3c964319998fd67681b48824b3fb |
+
+Both require linux/arm64, revision 6dc7807a43734482a3cbe62b63d0e1fde1373e0d
+and the full ordered live root filesystem. Containerd requires matching OCI
+manifest descriptors on the image and container. Unexpected stores or missing
+required metadata stop execution. Do not switch drivers, retag, substitute
+an ID or relax validation. During a trial the launcher checks the store and
+archive again after creation, checks the stopped container and re-inspects
+its bound image before allowing a start. No reimport is needed for an already
+loaded verified image.
+
 The default Docker daemon, Python, system binaries and administrator must
 be trusted. Python 3.11+ and a Docker CLI supporting nonrecursive binds
 are required. An unsupported control is grounds to stop.
@@ -96,12 +123,11 @@ Keep it private and never execute or source output files.
 
 ## Verification boundary
 
-The GitHub ARM64 workflow uses root on an ephemeral hosted runner. It checks
-the real approved archive offline, including its configuration digest, and
-tests rejection of other image IDs. To avoid importing the archive, a
-separate CI-only harness substitutes a fresh build of the pinned source in
-memory after archive verification, alongside fixture board, temperature and
-load readings. It exercises host orchestration, non-root workers, monitor
-failures and cleanup. The shipped launcher contains no alternate image or
-sensor switch. This does not establish performance or firmware behavior on
-a Pi or test starting the exact archived image under the new launcher.
+Two disposable native ARM64 runners use independent classic and containerd
+daemons. Both load the exact approved image archive from GitHub Actions
+artifact 18008395492 and use its matching pilot.tar. The CI harness selects
+the isolated socket, substitutes board, temperature and load readings and
+injects monitoring failures. It never replaces the pinned IDs or image.
+Each store must pass invalid-metadata tests, safety probes, cleanup checks
+and the full 100-feed trial before packaging. Hosted CI cannot establish
+Pi performance, power status or live host readiness.

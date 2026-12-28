@@ -17,13 +17,17 @@ import tempfile
 import time
 
 RC = '6dc7807a43734482a3cbe62b63d0e1fde1373e0d'
-IMAGE = 'sha256:b9ffef2818f9c314308808f2695370fb007a3ead2be922be3020643fdb75659a'
+CONFIG = 'sha256:b9ffef2818f9c314308808f2695370fb007a3ead2be922be3020643fdb75659a'
 PILOT = 'ae57e551031af66e1379e164e2f2dd150f7516b5270747e478eee6a582cffa5f'
 ARCHIVE = 'adfc99140d07797918723acb2c3e1489dc32bdedf6d6fc5c66bf01e29f659fbe'
+MANIFEST = 'sha256:2722bea53b0592a78e534d16b5b4148f0a6e3c964319998fd67681b48824b3fb'
+OCI = 'application/vnd.oci.image.'
+REVISION = 'org.opencontainers.image.revision'
+SOCKET = Path('/run/docker.sock')
 USER = 65534
 ACK = ['--run-100', '--accept-no-container-memory-limit', '--accept-no-power-telemetry']
 ENV = {'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent', 'LC_ALL': 'C'}
-DOCKER = ['/usr/bin/docker', '--host', 'unix:///run/docker.sock']
+DOCKER = ['/usr/bin/docker', '--host', 'unix://'+str(SOCKET)]
 
 
 def require(condition, why):
@@ -68,17 +72,67 @@ def bundle(stage):
     return files
 
 
+def sha(data):
+    return 'sha256:'+hashlib.sha256(data).hexdigest()
+
+
+def blob(value):
+    return 'blobs/'+value.replace(':','/')
+
+
+def descriptor(desc, digest, size, kind):
+    require(isinstance(desc,dict) and desc.get('digest')==digest and desc.get('size')==size
+            and desc.get('mediaType')==OCI+kind, 'Invalid '+kind+' descriptor')
+
+
 def verify_archive(stage):
     data = trusted(stage/'rssplus-6dc7807-arm64.tar.gz', 61000000)
-    require(hashlib.sha256(data).hexdigest() == ARCHIVE, 'Wrong image archive')
-    with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tar:
-        entry, = json.load(tar.extractfile('manifest.json'))
-        config = tar.extractfile(entry['Config']).read()
-        require('sha256:'+hashlib.sha256(config).hexdigest() == IMAGE, 'Wrong image config')
-        obj = json.loads(config)
-        require(obj['architecture']=='arm64' and obj['os']=='linux'
-                and obj['config']['Labels']['org.opencontainers.image.revision']==RC,
-                'Incorrect archive platform or source')
+    require(hashlib.sha256(data).hexdigest()==ARCHIVE, 'Wrong image archive')
+    # Stream the approved tar without extracting paths or holding layers in memory.
+    documents = {'index.json','manifest.json',blob(CONFIG),blob(MANIFEST)}
+    docs, sizes = {}, {}
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r|gz') as tar:
+        for member in tar:
+            if member.isdir():
+                continue
+            name = member.name
+            require(member.isfile() and name not in sizes, 'Invalid archive member')
+            sizes[name] = member.size
+            stream = tar.extractfile(member)
+            if name in documents:
+                require(member.size < 65536, 'Oversized metadata')
+                raw = stream.read()
+                docs[name] = json.loads(raw)
+                got = sha(raw)
+            elif name.startswith('blobs/'):
+                h = hashlib.sha256()
+                for block in iter(lambda:stream.read(1024*1024),b''):
+                    h.update(block)
+                got = 'sha256:'+h.hexdigest()
+            if name.startswith('blobs/'):
+                require(name==blob(got), 'Content digest mismatch')
+    index = docs['index.json']
+    require(index['schemaVersion']==2 and index['mediaType']==OCI+'index.v1+json'
+            and len(index['manifests'])==1, 'Unexpected index')
+    entry = index['manifests'][0]
+    descriptor(entry,MANIFEST,sizes[blob(MANIFEST)],'manifest.v1+json')
+    manifest = docs[blob(MANIFEST)]
+    require(manifest['schemaVersion']==2 and manifest['mediaType']==entry['mediaType'],
+            'Wrong OCI manifest')
+    descriptor(manifest['config'],CONFIG,sizes[blob(CONFIG)],'config.v1+json')
+    image = docs[blob(CONFIG)]
+    require(image['os']=='linux' and image['architecture']=='arm64'
+            and image['config']['Labels'][REVISION]==RC, 'Incorrect archive platform or source')
+    diffs = image['rootfs']['diff_ids']
+    require(image['rootfs']['type']=='layers' and len(diffs)==len(manifest['layers'])==17,
+            'Unexpected layer count')
+    # These 17 descriptors are uncompressed tar. Never equate compressed digests with DiffIDs.
+    for layer,diff in zip(manifest['layers'],diffs):
+        descriptor(layer,diff,sizes[blob(diff)],'layer.v1.tar')
+    legacy, = docs['manifest.json']
+    require(legacy['Config']==blob(CONFIG) and legacy['Layers']==list(map(blob,diffs)),
+            'Docker and OCI records disagree')
+    return tuple(diffs), entry['size']
 
 
 def docker(*args):
@@ -86,10 +140,45 @@ def docker(*args):
                                    text=True, timeout=8).strip()
 
 
-def verify_image(meta):
-    require(meta['Id']==IMAGE and meta['Os']=='linux' and meta['Architecture']=='arm64'
-            and (meta['Config'].get('Labels') or {}).get('org.opencontainers.image.revision')==RC
+def classify(driver, status):
+    require(isinstance(status,list) and all(isinstance(r,list) and len(r)==2 for r in status),
+            'Malformed store metadata')
+    markers = [v for k,v in status if k=='driver-type']
+    if driver=='overlayfs' and markers==['io.containerd.snapshotter.v1']:
+        return 'containerd'
+    if driver=='overlay2' and not markers and any(k=='Backing Filesystem' for k,v in status):
+        return 'classic'
+    raise RuntimeError('Unsupported or ambiguous Docker storage backend')
+
+
+def backend():
+    data = docker('info','--format','[{{json .Driver}},{{json .DriverStatus}}]')
+    return classify(*json.loads(data))
+
+
+def identity(store):
+    require(store in ('classic','containerd'), 'Unknown image store')
+    return CONFIG if store=='classic' else MANIFEST
+
+
+def live_descriptor(desc,store,proof):
+    if store=='containerd' or desc is not None:
+        descriptor(desc,MANIFEST,proof[1],'manifest.v1+json')
+
+
+def verify_image(meta,store,proof):
+    require(meta['Id']==identity(store) and meta['Os']=='linux' and meta['Architecture']=='arm64'
+            and (meta['Config'].get('Labels') or {}).get(REVISION)==RC
             and not meta['Config']['Volumes'], 'Unapproved image')
+    live_descriptor(meta.get('Descriptor'),store,proof)
+    require(meta['RootFS']['Type']=='layers' and meta['RootFS']['Layers']==list(proof[0]),
+            'Live layer identities do not match archive')
+
+
+def inspect_image(ref,store,proof):
+    require(ref==identity(store), 'Image reference mismatch')
+    meta, = json.loads(docker('image','inspect',ref))
+    verify_image(meta,store,proof)
 
 
 def board():
@@ -158,7 +247,7 @@ def pulse(folder):
         os.umask(old)
 
 
-def create(token, mounts):
+def create(token, mounts, store):
     options = ['--name', token, '--label', 'rssplus.admin-pilot='+token, '--pull=never',
                '--user', f'{USER}:{USER}', '--network=none', '--read-only', '--no-healthcheck',
                '--tmpfs', '/tmp:rw,nosuid,nodev,noexec,size=16m', '--restart=no',
@@ -168,14 +257,16 @@ def create(token, mounts):
     for src,dst,rw in sorted(mounts):
         options += ['--mount', f'type=bind,src={src},dst={dst},bind-recursive=disabled'
                     + ('' if rw else ',readonly')]
-    cid = docker('create',*options,IMAGE,'-d','memory_limit=32M','/pilot/guard.php')
+    cid = docker('create',*options,identity(store),'-d','memory_limit=32M','/pilot/guard.php')
     require(re.fullmatch('[0-9a-f]{64}',cid), 'Container creation failed')
     return cid
 
 
-def validate(meta, cid, token, mounts):
+def validate(meta, cid, token, mounts, store, proof):
     h,c = meta['HostConfig'],meta['Config']
-    require(meta['Id']==cid and meta['Name']=='/'+token and meta['Image']==IMAGE
+    require(meta['Id']==cid and meta['Name']=='/'+token and meta['Image']==identity(store)
+            and meta['State']['Status']=='created' and meta['Platform']=='linux'
+            and c['Image']==identity(store) and c['Labels'].get(REVISION)==RC
             and c['Labels']['rssplus.admin-pilot']==token and c['User']==f'{USER}:{USER}'
             and meta['Path']=='php85' and meta['Args']==['-d','memory_limit=32M','/pilot/guard.php']
             and h['NetworkMode']=='none' and not h['PortBindings'] and not h['PublishAllPorts']
@@ -185,6 +276,7 @@ def validate(meta, cid, token, mounts):
             and not h['CapAdd'] and 'ALL' in h['CapDrop'] and 'no-new-privileges' in h['SecurityOpt']
             and not h['Devices'] and not h['DeviceRequests'] and not h['VolumesFrom']
             and not h['GroupAdd'] and h['RestartPolicy']['Name']=='no', 'Isolation mismatch')
+    live_descriptor(meta.get('ImageManifestDescriptor'),store,proof)
     binds = {(m['Source'],m['Destination'],m['RW']) for m in meta['Mounts'] if m['Type']=='bind'}
     require(binds==mounts and len(binds)==4 and all(m['Type']=='bind' or
             (m['Type']=='tmpfs' and m['Destination']=='/tmp') for m in meta['Mounts']),
@@ -234,15 +326,20 @@ def supervise(folder, cid, previous, waiter, deadline):
     print('Observed non-root guard, client and server', USER)
 
 
-def run(stage, files):
+def run(stage, files, store, proof):
     folder = Path(tempfile.mkdtemp(prefix='rssplus-admin-', dir=stage))
     token = folder.name
     print('Private trial',folder,flush=True)
     mounts = prepare(folder, files)
-    cid = create(token,mounts)
+    cid = create(token,mounts,store)
     waiter = None
     try:
-        validate(json.loads(docker('inspect','--type=container',cid))[0],cid,token,mounts)
+        # Inspect the image actually bound to the stopped container. Never use a tag.
+        require(backend()==store and verify_archive(stage)==proof, 'Store or archive changed')
+        meta, = json.loads(docker('inspect','--type=container',cid))
+        validate(meta,cid,token,mounts,store,proof)
+        inspect_image(meta['Image'],store,proof)
+        print('Verified stopped container and 17 ordered layers',store,meta['Image'],flush=True)
         previous = counters()
         time.sleep(.5)
         previous,record = observe(previous,True)
@@ -267,7 +364,7 @@ def run(stage, files):
     report = json.loads(read_output(folder/'storage/result.json',1048576))
     rows = read_output(folder/'trace/guard.jsonl',2097152).splitlines()
     require(report['complete'] is True and report['feeds']==100 and rows,'Incomplete run')
-    report.update(image=IMAGE, candidate=RC, hard_memory_limit=False, power_telemetry=False,
+    report.update(image=identity(store), backend=store, candidate=RC, hard_memory_limit=False, power_telemetry=False,
                   peak_sampled_rss_kib=max(json.loads(row)['rss_kib'] for row in rows))
     with (folder/'summary.json').open('x') as file:
         json.dump(report,file,indent=2)
@@ -284,16 +381,18 @@ def main(args):
     stage_check(stage)
     require(args in (['--verify-bundle'], ['--check-only'], ACK), 'Explicit approval flags required')
     files = bundle(stage)
-    verify_archive(stage)
-    print('Verified archives',RC,IMAGE,flush=True)
+    proof = verify_archive(stage)
+    print('Verified archives',RC,CONFIG,MANIFEST,flush=True)
     if args==['--verify-bundle']:
         return
     board()
     for field in ('cgroup.controllers','cgroup.subtree_control'):
         require({'cpu','pids'} <= set((Path('/sys/fs/cgroup')/field).read_text().split()), 'Controllers')
-    sock = Path('/run/docker.sock').lstat()
+    sock = SOCKET.lstat()
     require(stat.S_ISSOCK(sock.st_mode) and sock.st_uid==0 and not sock.st_mode & 0o002,'Local socket')
-    verify_image(json.loads(docker('image','inspect',IMAGE))[0])
+    store = backend()
+    inspect_image(identity(store),store,proof)
+    print('Verified loaded image',store,identity(store))
     before = counters()
     time.sleep(.5)
     print('Preflight',observe(before,True)[1])
@@ -305,7 +404,7 @@ def main(args):
     fd = os.open('/root',os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd,fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(stage,files)
+        run(stage,files,store,proof)
     finally:
         os.close(fd)
 
