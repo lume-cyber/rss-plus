@@ -6,17 +6,18 @@ use Illuminate\Http\JsonResponse;
 use App\Config\ConfiguredFeedProvider;
 use Illuminate\Http\Request;
 
-class FeedController extends Controller
+final class FeedController
 {
     public function __construct(
         protected ConfiguredFeedProvider $feedProvider,
     ) {
     }
 
-    public function get(Request $request): JsonResponse
+    public function get(Request $request, ?string $id = null): JsonResponse
     {
         $url = $request->input('url', '');
-        $feed = $this->feedProvider->get($url);
+        $feed = $id === null ? $this->feedProvider->get(is_string($url) ? $url : '')
+            : $this->feedProvider->getById((int) $id);
         if (is_null($feed)) {
             return response()->json(null, 404);
         }

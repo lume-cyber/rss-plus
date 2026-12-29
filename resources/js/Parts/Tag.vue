@@ -1,17 +1,14 @@
 <template>
-    <Link :href="`t/${urlTag}`"
+    <Link :data="readerLinks.params(search)" :href="readerLinks.tag(tag)"
           class="inline-block">{{ tag }}</Link>
 </template>
 
 <script>
 export default {
+    inject: ['readerLinks'],
     props: {
+        search: String,
         tag: String,
     },
-    computed: {
-        urlTag() {
-            return encodeURIComponent(this.tag.slice(1));
-        },
-    }
 }
 </script>

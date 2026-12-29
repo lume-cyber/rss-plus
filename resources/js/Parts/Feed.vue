@@ -1,8 +1,8 @@
 <template>
     <div class="py-1 my-2">
-        <h4 class="font-bold text-black dark:text-gray-400" :style="{color: feed.color}">
-            <Link :href="`f/${encodeURIComponent(encodeURIComponent(feed.url))}`">{{ feed.name }}</Link>
-            <span v-if="feed.hidden" title="Posts hidden by default" class="text-xs ml-2 text-gray-600">
+        <h4 class="font-bold border-l-4 pl-2 text-teal-800 dark:text-teal-200" :style="{borderLeftColor: feed.color}">
+            <Link :data="readerLinks.params(search)" :href="readerLinks.feed(feed.url)">{{ feed.name }}</Link>
+            <span v-if="feed.hidden" title="Posts hidden by default" class="text-xs ml-2 text-gray-600 dark:text-gray-300">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="inline bi bi-eye-slash" viewBox="0 0 16 16">
                   <path d="M13.359 11.238C15.06 9.72 16 8 16 8s-3-5.5-8-5.5a7.028 7.028 0 0 0-2.79.588l.77.771A5.944 5.944 0 0 1 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.134 13.134 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755-.165.165-.337.328-.517.486l.708.709z"/>
                   <path d="M11.297 9.176a3.5 3.5 0 0 0-4.474-4.474l.823.823a2.5 2.5 0 0 1 2.829 2.829l.822.822zm-2.943 1.299.822.822a3.5 3.5 0 0 1-4.474-4.474l.823.823a2.5 2.5 0 0 0 2.829 2.829z"/>
@@ -10,12 +10,16 @@
                 </svg>
             </span>
         </h4>
-        <div class="font-mono text-gray-600 dark:text-gray-500 text-xs my-1 text-ellipsis whitespace-nowrap w-full overflow-hidden">{{ feed.url }}</div>
-        <div class="flex gap-1 text-gray-600 dark:text-gray-500 text-sm flex-wrap">
-            <Tag v-for="tag in feed.tags" :tag="tag" class="inline-block">{{ tag }}</Tag>
+        <div class="font-mono text-gray-600 dark:text-gray-300 text-xs my-1 text-ellipsis whitespace-nowrap w-full overflow-hidden">{{ feed.url }}</div>
+        <div class="flex gap-1 text-gray-600 dark:text-gray-300 text-sm flex-wrap">
+            <Tag v-for="tag in feed.tags" :search="search" :tag="tag" class="inline-block">{{ tag }}</Tag>
         </div>
-        <p v-if="notice" role="status" class="mt-1 text-sm text-amber-700">{{ notice }}</p>
-        <div v-else-if="feed.reloading || pendingRefresh" class="flex gap-2 items-center text-gray-600 text-sm mt-1">
+        <p v-if="personal && feed.reloading" class="text-sm">Reloading feed…</p>
+        <p v-else-if="personal && feed.failed" class="text-sm text-amber-800 dark:text-amber-200">
+            Refresh failed.<span v-if="feed.retry"> Retry eligible {{ new Date(feed.retry * 1000).toLocaleString() }}</span>
+        </p>
+        <p v-else-if="notice" role="status" class="mt-1 text-sm text-amber-800 dark:text-amber-200">{{ notice }}</p>
+        <div v-else-if="feed.reloading || pendingRefresh" class="flex gap-2 items-center text-gray-600 dark:text-gray-200 text-sm mt-1">
             <div :class="{'animate-spin': feed.reloading, 'text-green-600': pendingRefresh}">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41zm-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9z"/>
@@ -25,8 +29,8 @@
             <p v-if="feed.reloading">
                 Reloading feed...
             </p>
-            <p v-if="pendingRefresh" class="text-green-800">
-                <a target="#" @click="reload" class="cursor-pointer">Reloaded, refresh to show changes</a>
+            <p v-if="pendingRefresh" class="text-green-800 dark:text-green-200">
+                <button type="button" @click="reload" class="cursor-pointer underline">Reloaded, refresh to show changes</button>
             </p>
         </div>
     </div>
@@ -35,8 +39,11 @@
 import Tag from "./Tag.vue";
 
 export default {
+    inject: ['readerLinks'],
     components: {Tag},
     props: {
+        personal: Boolean,
+        search: String,
         feed: Object
     },
     data() {
@@ -52,10 +59,10 @@ export default {
             window.location.reload();
         },
         async pollFeedStatus() {
-            const feedUrlEncoded = encodeURIComponent(this.feed.url);
+            const url = new URL(this.readerLinks.status(this.feed.url), document.baseURI);
             const { signal } = this.controller;
             try {
-                const resp = await fetch('/feed?url=' + feedUrlEncoded, { signal });
+                const resp = await fetch(url, { signal });
                 if (!resp.ok) throw new Error('Feed status unavailable');
                 const data = await resp.json();
                 if (signal.aborted) return;
@@ -83,7 +90,7 @@ export default {
         }
     },
     mounted() {
-        if (this.feed.reloading) {
+        if (!this.personal && this.feed.reloading) {
             this.reloadingPoll = setTimeout(this.pollFeedStatus.bind(this), 3000);
         }
     },

@@ -21,6 +21,7 @@ http://:{$SERVER_PORT:80} {
 
     # Cache static assets for 1 week
     @static {
+        not path /storage/* /reader/*
         path *.css *.gif *.jpg *.js *.png *.avif *.ico *.webp *.jpeg
     }
     header @static Cache-Control "public, max-age=604800"

@@ -1,6 +1,49 @@
 # Changelog
 
-## 0.2.0 — unreleased
+## 0.3.0 — unreleased · The Reading Experience
+
+### Security
+
+- Updated egulias/email-validator from 4.0.5 to 4.0.7 for SMTP input handling
+  and Unicode validation costs, and league/commonmark from 2.11.1 to 2.12.0
+  for bounded Embed fetching.
+- Updated nette/utils from 4.1.6 to 4.1.7 to address excessive CPU use in
+  string transliteration. See the [dependency review](docs/PRE-RELEASE-AUDIT.md).
+
+### Qualification
+
+The [Pi 4 exception](docs/PHASE-6D.md) covers only the missed individual
+read/unread latency target. SQLite continues to use DELETE and FULL.
+The public reader, all four layouts and existing subscription files remain supported.
+
+### Added
+
+- Optional local reader profile with CLI setup, recovery, HTTPS sessions
+  and private-only access. Public reading remains the upgrade default.
+- Manual or optional on-open read marking, filtered bulk confirmation,
+  Today, Unread, Recently Read, Bookmarks and Read Later.
+- Persistent folders, unread totals, local time zones, theme, density,
+  text size, ordering and layout overrides.
+- Optional reading panel with previous and next navigation, shortcuts,
+  mobile full-screen reading and bounded publisher-supplied text.
+- Isolated benchmarks and native ARM64 upgrade and restore checks from 0.2.0.
+
+### Changed
+
+- Stable timestamp and ID ordering, cursor pagination with legacy page
+  links, literal search, responsive layouts and higher contrast controls.
+- One short-lived count cache per reader with revision and day checks.
+  Pruning commits deletions and revision changes together.
+- Thumbnail access now runs through Laravel. Remove any old direct static
+  storage mapping and purge edge caches before enabling private reading.
+
+### Upgrade
+
+Back up the stopped instance and preserve the encryption key and
+administrator credentials. Four additive migrations introduce personal
+state and feed content. See [upgrade and rollback](docs/UPGRADE.md).
+
+## 0.2.0
 
 ### Added
 

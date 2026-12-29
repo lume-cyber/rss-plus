@@ -35,7 +35,10 @@ export APP_KEY
 
 # A restarted container may still have the previous environment cached.
 php85 artisan config:clear
-php85 artisan storage:link
+if [ -e public/storage ] || [ -L public/storage ]; then
+    echo 'Unsafe public/storage mapping. Remove it before starting RSS+.' >&2
+    exit 1
+fi
 php85 artisan migrate --force
 php85 artisan config:cache
 php85 artisan view:cache

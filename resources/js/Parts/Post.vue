@@ -1,22 +1,14 @@
 <template>
     <div
         :class="{'py-2': formatCompact}"
-        class="rss-post p-4 block border border-transparent hover:border-gray-200 hover:bg-gray-100
+        class="rss-post wrap-anywhere p-4 block border border-transparent hover:border-gray-200 hover:bg-gray-100
         dark:hover:border-gray-700 dark:hover:bg-gray-800 rounded hover:relative hover:z-20 -my-px">
 
-        <div class="flex text-sm text-gray-600 dark:text-gray-400 items-center flex-wrap">
-            <Link :href="`f/${encodeURIComponent(encodeURIComponent(post.feed.url))}`" :style="{color: post.feed.color}" class="font-bold text-xs block">{{ post.feed.name }}</Link>
-            <div class="px-2">&bull;</div>
-            <div class="italic" :title="isoTime">{{ post.published_at_is_estimated ? 'First seen' : 'About' }} {{ relatedPublishedTime }} ago</div>
-            <div class="px-2 hidden md:block">&bull;</div>
-            <div class="flex gap-2 basis-full md:basis-auto">
-                <Tag v-for="tag in post.feed.tags" :tag="tag"/>
-            </div>
-        </div>
+        <ArticleMeta :post="post" :search="search"/>
 
-        <div :class="{'flex items-center gap-5': formatList && post.thumbnail}">
-            <div v-if="post.thumbnail && !formatCompact" :class="{'w-32': formatList}">
-                <a :href="post.url" target="_blank" class="block overflow-hidden rounded-sm my-2 border dark:border-black">
+        <div :class="{'flex items-center gap-5': showImages && formatList && post.thumbnail}">
+            <div v-if="publisher && showImages && post.thumbnail && !formatCompact" :class="{'w-32': formatList}">
+                <a :href="publisher" target="_blank" rel="noopener noreferrer" class="block overflow-hidden rounded-sm my-2 border dark:border-black">
                     <img :src="`storage/${post.thumbnail}`"
                          loading="lazy"
                          class="w-full object-cover saturate-50"
@@ -24,8 +16,8 @@
                          :alt="post.title">
                 </a>
             </div>
-            <div v-if="formatGrid && !post.thumbnail">
-              <a :href="post.url" target="_blank"
+            <div v-if="showImages && formatGrid && !post.thumbnail && publisher">
+              <a :href="publisher" target="_blank" rel="noopener noreferrer"
                  :title="post.title"
                  class="block overflow-hidden rounded-sm my-2 border dark:border-black">
                 <div :style="{backgroundColor: post.feed.color}"
@@ -37,9 +29,10 @@
               </a>
             </div>
 
-            <div :class="{'whitespace-nowrap text-ellipsis overflow-hidden': formatCompact, 'flex-1': formatList}">
+            <div :class="{'whitespace-nowrap text-ellipsis overflow-hidden': formatCompact, 'flex-1 min-w-0': formatList}">
                 <h3 class="font-bold text-black dark:text-gray-300" :class="{'text-lg': formatCard, 'text-md': formatList, 'inline': formatCompact}">
-                    <a :href="post.url" target="_blank" class="hover:underline">{{ post.title }}</a>
+                    <a v-if="publisher" :href="publisher" target="_blank" rel="noopener noreferrer" class="hover:underline">{{ post.title }}</a>
+                    <span v-else>{{ post.title }}</span>
                 </h3>
 
                 <p class="text-gray-600 dark:text-gray-400" :class="{'inline ml-2 text-sm': formatCompact}">
@@ -47,27 +40,29 @@
                 </p>
             </div>
         </div>
+        <slot name="actions"/>
     </div>
 </template>
 <script>
-import Tag from "./Tag.vue";
-import {timestampToRelativeTime} from "../util";
+import { publisherLink } from '../util';
+import ArticleMeta from "./ArticleMeta.vue";
 
 export default {
-    components: {Tag},
+    components: {ArticleMeta},
     props: {
         post: Object,
+        search: String,
         format: {
             type: String,
             default: 'list',
         }
     },
     computed: {
-        isoTime() {
-            return (new Date(this.post.published_at * 1000)).toISOString();
+        publisher() {
+            return publisherLink(this.post.url);
         },
-        relatedPublishedTime() {
-            return timestampToRelativeTime(this.post.published_at);
+        showImages() {
+            return this.$page.props.navigation?.preferences.thumbnails ?? true;
         },
         formatCard() {
             return this.format === 'card' || this.format === 'grid';

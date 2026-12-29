@@ -27,3 +27,11 @@ export function timestampToRelativeTime(timestamp) {
 
     return `${int} ${label}${int === 1 ? '' : 's'}`;
 }
+
+export function publisherLink(raw) {
+    try {
+        if (!/^https?:\/\//i.test(raw) || /[\x00-\x20\\]/.test(raw)) return null;
+        const url = new URL(raw);
+        return url.username || url.password ? null : url.href;
+    } catch { return null; }
+}

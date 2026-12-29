@@ -18,7 +18,24 @@ An independently maintained fork of [DanB/RSS](https://codeberg.org/danb/rss).
 - Unique per-installation encryption keys.
 - Automated ARM64 builds and tests.
 
-## v0.2.0 release candidate
+## v0.3.0 · The Reading Experience
+
+Public reading remains enabled by default. This version adds
+one local profile, a separate sign-in at `/reader/login` and an optional
+private-only mode. Follow the [installation, access and recovery guide](docs/READER-ACCOUNT.md)
+before changing visibility. The released 0.2.0 image does not enforce these settings.
+
+In the authenticated workspace, use All Articles, Today, Unread and
+Recently Read to browse your feeds. Bookmarks and Read Later share a
+private copy when you use both collections and retain it through normal pruning. See the [personal
+library guide](docs/PERSONAL-LIBRARY.md) for bulk marking, storage limits,
+synchronization and retention. The [personal sidebar](docs/PERSONAL-LIBRARY.md#folders-and-navigation) adds folders, unread counts, layout overrides, appearance settings and local-day filtering.
+
+Choose **Read here** to preview excerpts or read publisher-supplied feed
+text when signed in. See the [reading panel guide](docs/READING-PANEL.md)
+for keyboard commands, marking preferences, privacy and storage limits.
+
+## Feed management and compatibility
 
 Use **Import OPML** in Manage feeds to preview and select subscriptions,
 or **Export OPML** to download your list. See [OPML limits, categories
@@ -44,7 +61,7 @@ RSSPLUS_FEED_MAX_BYTES in .env.rssplus to a positive byte count. Raising
 this limit increases memory use during XML parsing. Daily pruning now
 processes expired posts in batches of 250.
 
-Upgrading from v0.1.0 adds feed health, a post index and timestamp fields.
+Upgrading from v0.2.0 adds personal library tables and a bounded text store.
 Read [upgrade and rollback](docs/UPGRADE.md) before changing the image.
 See [changes](CHANGELOG.md) and the [security policy](SECURITY.md).
 
@@ -61,19 +78,28 @@ The target is a Raspberry Pi 4 or similar ARM64 system with DietPi or Debian.
 
 No host installation of PHP, Node.js, SQLite or a web server is required.
 
+## Raspberry Pi qualification
+
+The [four physical trials](docs/PHASE-6D.md) passed the personal reader,
+unread SQL and search targets. Individual read/unread changes can pause
+while SQLite commits. On the tested Pi 4 the pooled DELETE/FULL p95 was
+212.56 ms. The original target below 150 ms failed and has a narrowly
+approved v0.3.0 exception. No durability setting changed.
+
 ## Fresh installation
 
-The v0.2.0 tag and image are release targets. Wait for publication before
+The v0.3.0 tag and image are release targets. Wait for publication before
 using these commands. For an existing installation follow the upgrade guide.
 Use a Docker-authorized account and a private directory. Verify the host
 reports aarch64 and that Docker Compose is available.
 
     uname -m
     docker compose version
-    git clone --branch rssplus-v0.2.0 --depth 1 https://github.com/lume-cyber/rss-plus.git
+    git clone --branch rssplus-v0.3.0 --depth 1 https://github.com/lume-cyber/rss-plus.git
     cd rss-plus
     ./install.sh
 
+For a digest-pinned installation follow the [ARM64 installation checklist](docs/INSTALL.md).
 Choose a free port. The interactive installer offers a local administrator
 password of at least 12 characters. Non-interactive setup leaves management
 disabled by default. The installer retains an existing .env.rssplus, including
@@ -118,8 +144,22 @@ a backend that trusts forwarded headers directly to the LAN.
 Administration over a network requires HTTPS with correctly configured
 trusted proxies, or a localhost-only installation accessed via SSH.
 
-The reader itself is not password-protected. Do not expose RSS+
-directly to the public internet.
+Reading is public by default. For private-only access use the
+[account guide](docs/READER-ACCOUNT.md) and verify a signed-out browser
+cannot access existing thumbnail URLs. Avoid exposing the backend directly.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| RSSPLUS_READER_ENABLED | false | Enable one local reader account alongside public access |
+| RSSPLUS_PUBLIC_READER_ENABLED | true | Set false to require sign-in and enable the workspace |
+| RSSPLUS_READING_STORAGE_BYTES | 134217728 | Extended text budget in bytes. Zero stops new body writes |
+| RSSPLUS_RETENTION_DAYS | 30 | Live article retention. Saved excerpts survive pruning |
+| RSSPLUS_FEED_MAX_BYTES | 8388608 | Per-feed response limit |
+
+Recreate the service after environment changes. The existing installer
+retains the pinned image. Follow the [v0.2.0 upgrade plan](docs/UPGRADE.md)
+to change versions. The [qualification report](docs/PHASE-6.md) covers
+performance, accessibility and the [isolated Pi procedure](docs/PI-BENCHMARK.md).
 
 ## Maintenance
 
@@ -140,8 +180,8 @@ upgrades. OPML exports contain subscription metadata only.
 
 ## Known limitations
 
-- A single administrator manages subscriptions. Reader access is public to
-  anyone who can reach the service, including access to subscription URLs.
+- A single administrator manages subscriptions. Public mode exposes feed URLs,
+  including hidden subscriptions. The optional reader profile is shared by its signed-in devices.
 - Only public HTTP(S) feeds are supported. Some XML and image formats are
   rejected. DNS delay may exceed the HTTP budget. See [fetch policy](docs/FETCHING.md).
 - Existing duplicates remain. Undated entries with different identifiers

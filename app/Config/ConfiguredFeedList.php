@@ -19,6 +19,11 @@ class ConfiguredFeedList implements IteratorAggregate, JsonSerializable
         $this->feeds = $feeds;
     }
 
+    public function visible(): self
+    {
+        return new self(array_values(array_filter($this->feeds, fn (ConfiguredFeed $feed) => !$feed->hidden)));
+    }
+
     public function getFeedIds(): array
     {
         return array_map(fn (ConfiguredFeed $feed) => $feed->feed->id, $this->feeds);

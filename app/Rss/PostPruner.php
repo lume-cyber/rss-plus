@@ -3,6 +3,8 @@
 namespace App\Rss;
 
 use App\Models\Post;
+use App\Models\Reader;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Storage;
 
@@ -23,7 +25,15 @@ class PostPruner
             ->select(['id', 'thumbnail'])
             ->chunkById(250, function (Collection $posts) use (&$deleted) {
                 $this->deletePostsThumbnails($posts);
-                $deleted += Post::query()->whereKey($posts->modelKeys())->delete();
+                // A stopped worker must never leave a committed deletion
+                // behind a still-valid counter revision.
+                $deleted += DB::transaction(static function () use ($posts) {
+                    $count = Post::query()->whereKey($posts->modelKeys())->delete();
+                    if ($count) {
+                        Reader::query()->increment('library_version');
+                    }
+                    return $count;
+                }, 5);
             });
 
         return $deleted;

@@ -11,7 +11,21 @@ runs:
           --load \
           -f docker/Dockerfile \
           --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+          --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
           -t rss-plus:ci .
+        test "$(docker image inspect -f '{{.Os}}/{{.Architecture}}' rss-plus:ci)" = linux/arm64
+        test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' rss-plus:ci)" = "$(git rev-parse HEAD)"
+        docker run --rm --network none --user www --entrypoint sh rss-plus:ci -ec '
+          test ! -e /app/tests
+          test ! -e /app/.qa
+          test ! -e /app/.git
+          test ! -e /app/.env.rssplus
+          test ! -e /app/storage/database/database.sqlite
+          test ! -e /app/storage/app/.rssplus-app-key
+        '
+        # Inventory source packages as well as split APK names for security review.
+        docker run --rm --network none --user www --entrypoint cat rss-plus:ci /lib/apk/db/installed |
+          awk -F: '/^P:/{pkg=$2} /^V:/{ver=$2} /^o:/{print "APK-origin", $2, ver, pkg}'
 
     - name: Install test dependencies
       shell: bash
