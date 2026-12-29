@@ -1,11 +1,49 @@
 # v0.3.0 pre-release review
 
-**Security hold on 28 December 2026.** The approved [physical exception](PHASE-6D.md)
+**Dependency hold cleared on 29 December 2026.** The approved [physical exception](PHASE-6D.md)
 covers one failed latency gate only. No merge or publication is authorized.
 The [initial review](PHASE-6.md), [runtime correction](PHASE-6B.md) and
 [transaction analysis](PHASE-6C.md) explain the qualification sequence.
 
-## Verification record
+## Dependency review on 29 December 2026
+
+The Composer resolver accepted EmailValidator 4.0.7 and CommonMark 2.12.0
+under the existing 12-hour policy. The effective publication timestamps
+were 28 December at 15:38:22 and 11:09:07 UTC respectively. The combined
+eligibility window began 29 December at 03:38:22 UTC. Composer validation
+passed and the three advisories below cleared. A separate audit finding
+affected the existing transitive production dependency nette/utils 4.1.6
+([quadratic string processing](https://github.com/nette/utils/security/advisories/GHSA-hccp-p4jh-xqp3),
+low severity). Composer accepted 4.1.7, published 26 December at 20:01:47
+UTC and eligible from 27 December at 08:01:47 UTC.
+
+Against 3163276, only these three runtime packages changed. No requirements,
+unrelated versions, development packages or npm lock entries changed.
+Full Composer and npm audits returned zero advisories without exclusions.
+These results cover reported issues at the time of the checks. They cannot
+exclude undisclosed vulnerabilities.
+
+All 443 installed files matched the Composer distribution archives and
+the Git blobs at the upstream tags. Source and distribution references
+agreed. The lockfile supplies no separate publisher archive checksums.
+
+| Package | Upstream commit |
+| --- | --- |
+| egulias/email-validator 4.0.7 | e5e9c9f956ab8539002cc7c5569f119cd7b599b5 |
+| league/commonmark 2.12.0 | 10aa7e58cf977bd51c3207d9b2535681b1d3d0c6 |
+| nette/utils 4.1.7 | 08d394957db169a7295fcd455f63af200721610d |
+
+The isolated rerun passed 224 PHPUnit tests with 1,626 assertions,
+PHPStan and the production frontend build. The application has no direct
+calls to the affected validation, Embed or transliteration functions.
+Reader login uses a local username. Feed content follows the existing
+XML and escaped text path. Reading transactions, counter invalidation,
+sessions and migrations are unchanged from 6dc7807. SQLite still uses
+DELETE with FULL synchronization. No relevant regression was observed.
+The physical exception remains scoped to the original measurements.
+No new Pi timing or memory measurements were taken.
+
+## Earlier verification record and outstanding manual checks
 
 - Local isolated PHPUnit passed 224 tests with 1,626 assertions including
   reader creation, password recovery, private endpoints and public compatibility.
@@ -31,11 +69,10 @@ The [initial review](PHASE-6.md), [runtime correction](PHASE-6B.md) and
   ([Embed fetching](https://github.com/thephpleague/commonmark/security/advisories/GHSA-5gh6-chcf-gvwv),
   medium). Source review found no direct application mail, email validation
   or Markdown Embed path. This observation cannot exclude indirect exposure.
-  A dry run found fixes under the 12-hour cooldown. Keep the hold until
-  dependencies are reviewed and reverified. No advisory has been suppressed.
-  The upstream fixes are 4.0.7 and 2.12.0 respectively. The later of their
-  two 12-hour windows ends 29 December 2026 at 03:37:14 UTC based on the
-  observed Packagist release times. Recheck policy and advisories at resolution.
+  The initial dry run found fixes under the 12-hour cooldown. The review
+  above supersedes that hold. No advisory has been suppressed.
+  The original estimate used source timestamps. The resolver used the later
+  publication times recorded above.
 - A reachable Git blob scan checked key material, credential patterns and
   embedded passwords. Matches involved placeholders, benchmark variables,
   factory data and negative tests. No live secret was identified. Pattern
@@ -72,10 +109,11 @@ outside the package inventory. Repeat on the publication build.
 
 The following is the complete changed-path inventory by purpose. Verify
 with `git diff --name-only 6dc7807 HEAD`. Application source, routes,
-configuration, migrations, frontend, lockfiles, installer, Compose,
+configuration, migrations, frontend, npm lockfile, installer, Compose,
 Dockerfile and SQLite defaults remain identical. Floating base images and
 Alpine upgrades can still produce different binary packages at build time.
 
+- composer.lock updates the runtime packages recorded in the dependency review.
 - Documentation and review only — README.md, CHANGELOG.md, SECURITY.md,
   docs/INSTALL.md, docs/PERSONAL-LIBRARY.md, docs/PHASE-6.md,
   docs/PHASE-6B.md, docs/PHASE-6C.md, docs/PHASE-6D.md,

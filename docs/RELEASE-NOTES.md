@@ -18,6 +18,15 @@ for keyboard help.
 - Search for literal text, move through stable pages and see unread totals
   with a bounded cache that refreshes after library changes.
 
+## Dependency security
+
+EmailValidator 4.0.7, CommonMark 2.12.0 and Nette Utils 4.1.7 address
+four advisories involving email validation, embedded content fetching
+and string processing. No new packages or configuration changes are required
+for these fixes.
+Use the matching release image or install from the committed Composer
+lockfile. The feed reader still displays escaped publisher text.
+
 ## Before upgrading
 
 Back up the stopped storage directory, environment file and Compose

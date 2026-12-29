@@ -2,6 +2,14 @@
 
 ## 0.3.0 — unreleased · The Reading Experience
 
+### Security
+
+- Updated egulias/email-validator from 4.0.5 to 4.0.7 for SMTP input handling
+  and Unicode validation costs, and league/commonmark from 2.11.1 to 2.12.0
+  for bounded Embed fetching.
+- Updated nette/utils from 4.1.6 to 4.1.7 to address excessive CPU use in
+  string transliteration. See the [dependency review](docs/PRE-RELEASE-AUDIT.md).
+
 ### Qualification
 
 The [Pi 4 exception](docs/PHASE-6D.md) covers only the missed individual
