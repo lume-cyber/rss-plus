@@ -186,6 +186,6 @@ jobs:
               -e RSSPLUS_READER_ENABLED=true -e RSSPLUS_PUBLIC_READER_ENABLED="$public" --entrypoint /bin/sh "$ref" -ec '
               cd /tmp; tar -xf -
               sed "s|^http://:.* {|(common) {|" /app/docker/Caddyfile > Caddyfile
-              printf "%s\n" "http://:80 {" " import common" "}" "https://127.0.0.1:14443 {" " tls internal" " import common" "}" >> Caddyfile
+              printf "%s\n" "" "http://:80 {" " import common" "}" "https://127.0.0.1:14443 {" " tls internal" " import common" "}" >> Caddyfile
               sh inside.sh'
           done
