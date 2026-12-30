@@ -143,6 +143,8 @@ jobs:
           export APP_KEY="base64:$(php85 -r 'echo base64_encode(random_bytes(32));')"
           export FIXTURE="$(php85 -r 'echo bin2hex(random_bytes(16));')"
           mkdir -p storage/app/public/thumbs/1 storage/database storage/logs storage/framework/sessions storage/framework/views storage/framework/cache/data
+          test "$(id -u)" != 0
+          test ! -e /var/run/docker.sock
           test ! -e public/storage && test ! -L public/storage
           php85 /tmp/seed.php
           php85 artisan config:cache >/dev/null
