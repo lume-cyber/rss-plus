@@ -15,7 +15,7 @@ jobs:
           cat >probe.sh <<'SYNTHETIC'
           set -eu
           cat >/tmp/test.json
-          /usr/sbin/caddy run --config /tmp/test.json >/dev/null 2>&1 &
+          /usr/sbin/caddy run --config /tmp/test.json >/dev/null &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           sleep 2
@@ -30,19 +30,19 @@ jobs:
           cat >replay.php <<'SYNTHETIC'
           <?php
           function stub(&$v){
-           if(!is_array($v))return;
-           if(($v['handler']??null)==='reverse_proxy'){
-            if($v['transport']['protocol']!=='fastcgi')exit(2);
+           if(!is_array($v)&&!is_object($v))return;
+           if(($v->handler??null)==='reverse_proxy'){
+            if($v->transport->protocol!=='fastcgi')exit(2);
             $v=['handler'=>'static_response','body'=>'RSSPLUS_FCGI:{http.request.uri.path}','status_code'=>200];
             return;
            }
            foreach($v as &$x)stub($x);
           }
           foreach(['before','file'] as $k){
-           $cfg=json_decode(file_get_contents("/tmp/$k.json"),true,512,JSON_THROW_ON_ERROR);
-           $sv=array_values(array_filter($cfg['apps']['http']['servers'],fn($s)=>in_array(':14443',$s['listen'])));
+           $cfg=json_decode(file_get_contents("/tmp/$k.json"),false,512,JSON_THROW_ON_ERROR);
+           $sv=array_values(array_filter((array)$cfg->apps->http->servers,fn($s)=>in_array(':14443',$s->listen)));
            if(count($sv)!==1)exit(3);
-           $routes=$sv[0]['routes'];
+           $routes=$sv[0]->routes;
            stub($routes);
            $t=['admin'=>['disabled'=>true],'apps'=>['http'=>['servers'=>['probe'=>['listen'=>['127.0.0.1:18080'],'automatic_https'=>['disable'=>true],'routes'=>$routes]]]]];
            file_put_contents("/tmp/$k-probe.json",json_encode($t));
