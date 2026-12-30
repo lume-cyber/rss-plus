@@ -1,0 +1,168 @@
+name: RSS+ isolated 10B1 HTTPS
+on:
+  push:
+    branches: [verify/rssplus-10b1-synthetic]
+permissions: {}
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 6
+    steps:
+      - name: Test isolated immutable image without migrations
+        shell: bash
+        run: |
+          set -eu
+          cat >seed.php <<'SYNTHETIC'
+          <?php
+          $db=new PDO("sqlite:/app/storage/database/database.sqlite");
+          $db->exec(file_get_contents('/tmp/schema.sql'));
+          $db->exec("insert into feeds(id,url,last_fetched_at,last_accessed_at) values(1,'https://example.invalid/rss',unixepoch(),unixepoch());
+          insert into posts(id,feed_id,published_at,title,description,url,guid,thumbnail) values(1,1,unixepoch(),'Fixture10B','example','https://example.invalid/item','sample','thumbs/1/1.png')");
+          $db->prepare("INSERT INTO readers(id,username,password_hash) VALUES(1,'fixture',?)")->execute([password_hash(getenv('FIXTURE'),PASSWORD_BCRYPT)]);
+          file_put_contents('/app/storage/feeds.txt',"https://example.invalid/rss Fixture\n");
+          copy('/app/public/icons/rss-32.png','/app/storage/app/public/thumbs/1/1.png');
+          SYNTHETIC
+          cat >schema.sql <<'SYNTHETIC'
+          CREATE TABLE "migrations" ("id" integer primary key autoincrement not null, "migration" varchar not null, "batch" integer not null);
+          CREATE TABLE "failed_jobs" ("id" integer primary key autoincrement not null, "uuid" varchar not null, "connection" text not null, "queue" text not null, "payload" text not null, "exception" text not null, "failed_at" datetime not null default CURRENT_TIMESTAMP);
+          CREATE UNIQUE INDEX "failed_jobs_uuid_unique" on "failed_jobs" ("uuid");
+          CREATE TABLE "jobs" ("id" integer primary key autoincrement not null, "queue" varchar not null, "payload" text not null, "attempts" integer not null, "reserved_at" integer, "available_at" integer not null, "created_at" integer not null);
+          CREATE INDEX "jobs_queue_index" on "jobs" ("queue");
+          CREATE TABLE "feeds" ("id" integer primary key autoincrement not null, "url" varchar not null, "last_fetched_at" datetime not null, "last_accessed_at" datetime not null, "created_at" datetime, "updated_at" datetime, "last_attempted_at" integer, "last_fetch_status" varchar, "last_fetch_error_type" varchar, "last_fetch_error" varchar, "last_fetch_error_http_status" integer, "last_fetch_duration_ms" integer, "last_fetch_article_count" integer, "consecutive_failures" integer not null default '0', "next_retry_at" integer);
+          CREATE UNIQUE INDEX "feeds_url_unique" on "feeds" ("url");
+          CREATE INDEX "feeds_last_fetched_at_index" on "feeds" ("last_fetched_at");
+          CREATE INDEX "feeds_last_accessed_at_index" on "feeds" ("last_accessed_at");
+          CREATE TABLE "posts" ("id" integer primary key autoincrement not null, "feed_id" integer not null, "published_at" datetime not null, "title" varchar not null, "description" text not null, "url" varchar not null, "guid" varchar not null, "thumbnail" varchar not null default '', "created_at" datetime, "updated_at" datetime, "first_seen_at" integer, "published_at_is_estimated" tinyint(1) not null default '0');
+          CREATE UNIQUE INDEX "posts_feed_id_guid_unique" on "posts" ("feed_id", "guid");
+          CREATE INDEX "posts_feed_id_index" on "posts" ("feed_id");
+          CREATE INDEX "posts_published_at_index" on "posts" ("published_at");
+          CREATE INDEX "posts_feed_id_published_at_index" on "posts" ("feed_id", "published_at");
+          CREATE TABLE readers (
+                      id INTEGER PRIMARY KEY CHECK (id = 1),
+                      username TEXT NOT NULL UNIQUE,
+                      password_hash TEXT NOT NULL,
+                      auth_version INTEGER NOT NULL DEFAULT 1,
+                      disabled_at INTEGER NULL,
+                      created_at DATETIME,
+                      updated_at DATETIME
+                  , library_version INTEGER NOT NULL DEFAULT 0, "preferences" text);
+          CREATE TABLE reader_reads (
+                      reader_id INTEGER NOT NULL REFERENCES readers(id) ON DELETE CASCADE,
+                      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                      read_at INTEGER NOT NULL,
+                      PRIMARY KEY (reader_id, post_id)
+                  ) WITHOUT ROWID;
+          CREATE INDEX reads_post ON reader_reads(post_id);
+          CREATE INDEX reads_recent ON reader_reads(reader_id, read_at DESC, post_id DESC);
+          CREATE TABLE reader_saves (
+                      id INTEGER PRIMARY KEY AUTOINCREMENT,
+                      reader_id INTEGER NOT NULL REFERENCES readers(id) ON DELETE CASCADE,
+                      post_id INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+                      source_feed_id INTEGER NOT NULL,
+                      source_name TEXT NOT NULL,
+                      title TEXT NOT NULL,
+                      excerpt TEXT NOT NULL,
+                      url TEXT,
+                      published_at INTEGER NOT NULL,
+                      published_at_is_estimated INTEGER NOT NULL,
+                      bookmarked_at INTEGER,
+                      later_at INTEGER,
+                      CHECK (bookmarked_at IS NOT NULL OR later_at IS NOT NULL),
+                      UNIQUE(reader_id, post_id)
+                  );
+          CREATE INDEX saves_post ON reader_saves(post_id);
+          CREATE INDEX saves_bookmarked_at ON reader_saves(reader_id, bookmarked_at DESC, id DESC)
+                          WHERE bookmarked_at IS NOT NULL;
+          CREATE INDEX saves_later_at ON reader_saves(reader_id, later_at DESC, id DESC)
+                          WHERE later_at IS NOT NULL;
+          CREATE TABLE "reader_folders" ("id" integer primary key autoincrement not null, "reader_id" integer not null, "name" varchar not null, "position" integer not null, "collapsed" tinyint(1) not null default '0', "layout" varchar, foreign key("reader_id") references "readers"("id") on delete cascade);
+          CREATE UNIQUE INDEX "reader_folders_reader_id_name_unique" on "reader_folders" ("reader_id", "name");
+          CREATE TABLE "reader_folder_feeds" ("folder_id" integer not null, "feed_id" integer not null, foreign key("folder_id") references "reader_folders"("id") on delete cascade, foreign key("feed_id") references "feeds"("id") on delete cascade, primary key ("folder_id", "feed_id"));
+          CREATE INDEX "reader_folder_feeds_feed_id_index" on "reader_folder_feeds" ("feed_id");
+          CREATE TRIGGER reader_refresh AFTER UPDATE OF last_fetched_at, last_attempted_at ON feeds
+                      BEGIN UPDATE readers SET library_version = library_version + 1; END;
+          CREATE TABLE post_content (
+                      post_id INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
+                      body_text TEXT NOT NULL CHECK(length(CAST(body_text AS BLOB)) BETWEEN 1 AND 32768),
+                      source_kind TEXT NOT NULL,
+                      truncated INTEGER NOT NULL,
+                      updated_at INTEGER NOT NULL
+                  );
+          CREATE TABLE reading_storage (id INTEGER PRIMARY KEY CHECK(id = 1), bytes INTEGER NOT NULL);
+          CREATE TRIGGER reading_insert AFTER insert ON post_content
+                          BEGIN UPDATE reading_storage SET bytes = bytes + (length(CAST(new.body_text AS BLOB))); END;
+          CREATE TRIGGER reading_delete AFTER delete ON post_content
+                          BEGIN UPDATE reading_storage SET bytes = bytes + (-length(CAST(old.body_text AS BLOB))); END;
+          CREATE TRIGGER reading_update AFTER update ON post_content
+                          BEGIN UPDATE reading_storage SET bytes = bytes + (length(CAST(new.body_text AS BLOB)) - length(CAST(old.body_text AS BLOB))); END;
+          SYNTHETIC
+          cat >requests.php <<'SYNTHETIC'
+          <?php
+          function expect($cond,$name){if(!$cond){fwrite(STDERR,"FAIL $name\n");exit(1);}echo "PASS $name\n";}
+          function geturl($p,$status,$auth=false,$post=null,$csrf=null,$json=false){
+           $c=curl_init('https://127.0.0.1:14443'.$p);
+           $headers=['Accept: '.($json?'application/json':'text/html')];
+           if($csrf)$headers[]='X-CSRF-TOKEN: '.$csrf;
+           curl_setopt_array($c,[CURLOPT_CAINFO=>'/tmp/.local/share/caddy/pki/authorities/local/root.crt',CURLOPT_HTTPHEADER=>$headers,CURLOPT_TIMEOUT=>8,CURLOPT_RETURNTRANSFER=>true,CURLOPT_HEADER=>true]);
+           if($auth){curl_setopt($c,CURLOPT_COOKIEJAR,'/tmp/jar');curl_setopt($c,CURLOPT_COOKIEFILE,'/tmp/jar');}
+           if($post!==null)curl_setopt($c,CURLOPT_POSTFIELDS,http_build_query($post));
+           $r=curl_exec($c);$st=curl_getinfo($c,CURLINFO_RESPONSE_CODE);$n=curl_getinfo($c,CURLINFO_HEADER_SIZE);
+           expect($st===$status,"$p HTTP $st expected $status");
+           $h=substr($r,0,$n);$b=substr($r,$n);
+           if($p==='/icons/rss-32.png')expect(preg_match('/^Cache-Control:.*max-age=604800/im',$h),'asset cache');
+           elseif(str_starts_with($p,'/storage/')||str_starts_with($p,'/reader'))expect(!preg_match('/^Cache-Control:.*(public|max-age=[1-9])/im',$h),'no shared cache');
+           if(str_starts_with($p,'/storage/')&&$st===200)expect($b===file_get_contents('/app/public/icons/rss-32.png')&&stripos($h,'no-store')!==false,'private PNG bytes');
+           if($st!==200)expect(!str_contains($b,'Fixture10B')&&!str_contains($b,'PNG'),'no fixture disclosure');
+           return $b;
+          }
+          $pub=getenv('RSSPLUS_PUBLIC_READER_ENABLED')==='true';
+          $t='/storage/thumbs/1/1.png';
+          geturl('/icons/rss-32.png',200);
+          geturl('/up',200);
+          geturl('/',$pub?200:302);
+          geturl($t,$pub?200:404);
+          geturl('/storage/thumbs/1/2.png',404);
+          geturl('/reader',401,false,null,null,true);
+          geturl('/reader/image.png',404);
+          if(!$pub)geturl('/feed',404);
+          $login=geturl('/reader/login',200,true);
+          expect(preg_match('/"csrf"\s*:\s*"([a-zA-Z0-9]+)"/',html_entity_decode($login,ENT_QUOTES),$m),'login token');
+          $creds=['username'=>'fixture','password'=>getenv('FIXTURE')];
+          geturl('/reader/login',419,false,$creds);
+          geturl('/reader/login',303,true,$creds,$m[1]);
+          expect(str_contains(geturl('/reader',200,true),'Fixture10B'),'signed-in reader');
+          geturl($t,200,true);
+          geturl('/reader',401,false,null,null,true);
+          geturl($t,$pub?200:404);
+          SYNTHETIC
+          cat >inside.sh <<'SYNTHETIC'
+          set -eu
+          cd /app
+          umask 077
+          export HOME=/tmp
+          export APP_KEY="base64:$(php85 -r 'echo base64_encode(random_bytes(32));')"
+          export FIXTURE="$(php85 -r 'echo bin2hex(random_bytes(16));')"
+          mkdir -p storage/app/public/thumbs/1 storage/database storage/logs storage/framework/sessions storage/framework/views storage/framework/cache/data
+          test ! -e public/storage && test ! -L public/storage
+          php85 /tmp/seed.php
+          php85 artisan config:cache >/dev/null
+          /usr/sbin/php-fpm85 -F >/tmp/php.log 2>&1 &
+          /usr/sbin/caddy run --config /tmp/Caddyfile >/tmp/caddy.log 2>&1 &
+          sleep 3
+          php85 /tmp/requests.php
+          SYNTHETIC
+          #!/usr/bin/env bash
+          set -euo pipefail
+          ref=ghcr.io/lume-cyber/rss-plus@sha256:da7b2014703e1ddc436bff6036c5a220abeb44c7fd91530ccbabf6b8cd94204b
+          test "$(uname -m)" = aarch64
+          docker pull --platform linux/arm64 "$ref"
+          test "$(docker image inspect -f '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = 'linux/arm64 768a6fc855b3320c9671c90ba2ba049e76c1b878'
+          for public in true false; do
+            tar -cf - schema.sql seed.php requests.php inside.sh | docker run -i --rm --pull never --network none --no-healthcheck --read-only --user www --cap-drop=ALL --security-opt no-new-privileges --pids-limit 64 --memory=512m --cpus=1 --log-driver=none \
+              --tmpfs /tmp:rw,noexec,mode=1777,size=32m --tmpfs /app/storage:rw,noexec,mode=1777,size=32m --tmpfs /app/bootstrap/cache:rw,noexec,mode=1777,size=16m \
+              --tmpfs /var/log/php85:rw,noexec,mode=1777,size=4m --tmpfs /run:rw,noexec,mode=1777,size=4m \
+              -e RSSPLUS_READER_ENABLED=true -e RSSPLUS_PUBLIC_READER_ENABLED="$public" --entrypoint /bin/sh "$ref" -ec '
+              cd /tmp; tar -xf -
+              sed "s|^http://:.* {|https://127.0.0.1:14443 {\n    tls internal|" /app/docker/Caddyfile > Caddyfile
+              sh inside.sh'
+          done
