@@ -12,6 +12,23 @@ jobs:
         shell: bash
         run: |
           set -eu
+          cat >adapt.php <<'SYNTHETIC'
+          <?php
+          function differences($a,$b,$path=''){
+           if($a===$b)return;
+           if(is_array($a)&&is_array($b)){
+            foreach(array_unique(array_merge(array_keys($a),array_keys($b))) as $k)differences($a[$k]??null,$b[$k]??null,"$path/$k");
+           } else echo "DIFFERENCE $path ".json_encode([$a,$b])."\n";
+          }
+          function readcfg($file){return json_decode(file_get_contents($file),true,512,JSON_THROW_ON_ERROR);}
+          $a=readcfg('/tmp/stdin.json');
+          $b=readcfg('/tmp/file.json');
+          $c=readcfg('/tmp/.config/caddy/autosave.json');
+          differences($a,$c,'stdin');
+          differences($b,$c,'file');
+          if($b!=$c)exit(1);
+          echo "PASS named file matches complete autosave\n";
+          SYNTHETIC
           cat >seed.php <<'SYNTHETIC'
           <?php
           $db=new PDO("sqlite:/app/storage/database/database.sqlite");
@@ -149,8 +166,11 @@ jobs:
           php85 /tmp/seed.php
           php85 artisan config:cache >/dev/null
           /usr/sbin/php-fpm85 -F >/tmp/php.log 2>&1 &
+          (cd /tmp && /usr/sbin/caddy adapt --config - --adapter caddyfile </tmp/Caddyfile >/tmp/stdin.json)
+          /usr/sbin/caddy adapt --config /tmp/Caddyfile --adapter caddyfile >/tmp/file.json
           /usr/sbin/caddy run --config /tmp/Caddyfile >/tmp/caddy.log 2>&1 &
           sleep 3
+          php85 /tmp/adapt.php
           php85 /tmp/requests.php
           SYNTHETIC
           #!/usr/bin/env bash
@@ -160,11 +180,12 @@ jobs:
           docker pull --platform linux/arm64 "$ref"
           test "$(docker image inspect -f '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = 'linux/arm64 768a6fc855b3320c9671c90ba2ba049e76c1b878'
           for public in true false; do
-            tar -cf - schema.sql seed.php requests.php inside.sh | docker run -i --rm --pull never --network none --no-healthcheck --read-only --user www --cap-drop=ALL --security-opt no-new-privileges --pids-limit 64 --memory=512m --cpus=1 --log-driver=none \
+            tar -cf - adapt.php schema.sql seed.php requests.php inside.sh | docker run -i --rm --pull never --network none --no-healthcheck --read-only --user www --cap-drop=ALL --security-opt no-new-privileges --pids-limit 64 --memory=512m --cpus=1 --log-driver=none \
               --tmpfs /tmp:rw,noexec,mode=1777,size=32m --tmpfs /app/storage:rw,noexec,mode=1777,size=32m --tmpfs /app/bootstrap/cache:rw,noexec,mode=1777,size=16m \
               --tmpfs /var/log/php85:rw,noexec,mode=1777,size=4m --tmpfs /run:rw,noexec,mode=1777,size=4m \
               -e RSSPLUS_READER_ENABLED=true -e RSSPLUS_PUBLIC_READER_ENABLED="$public" --entrypoint /bin/sh "$ref" -ec '
               cd /tmp; tar -xf -
-              sed "s|^http://:.* {|https://127.0.0.1:14443 {\n    tls internal|" /app/docker/Caddyfile > Caddyfile
+              sed "s|^http://:.* {|(common) {|" /app/docker/Caddyfile > Caddyfile
+              printf "%s\n" "http://:80 {" " import common" "}" "https://127.0.0.1:14443 {" " tls internal" " import common" "}" >> Caddyfile
               sh inside.sh'
           done
